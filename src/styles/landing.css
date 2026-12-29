@@ -1,452 +1,430 @@
 /**
- * Motion for the public landing page (`src/app/page.tsx`), and nothing else.
+ * The public landing page (`src/app/page.tsx`), and nothing else.
  *
- * Three rules hold everywhere below:
+ * It has its own palette, on purpose smaller than the app's: black, one card
+ * grey, a few greys for text, and two colours that always mean the same thing.
+ * Blue is work moving. Green is work that went well.
  *
- *   1. The markup is the FINAL frame. Every animation runs from somewhere else
- *      towards what the server rendered, so a reader with no JavaScript, with
- *      reduced motion, or printing the page sees the finished picture. Only
- *      `InView` (`src/app/landing-motion.tsx`) can put an element in its first
- *      frame, and only once it is running and able to play it. The hero is the
- *      one exception: it is on screen from the start, so the server renders its
- *      first frame, and `scripting` below keeps that from readers whose browser
- *      would never play it.
- *   2. Only `transform` and `opacity` move, so nothing reflows and nothing on
- *      the page shifts. Two exceptions, each inside its own fixed box: the
- *      cycle chart's line (`stroke-dashoffset`) and the typed prompt
- *      (`clip-path`).
- *   3. Each scene plays once and ends within five seconds (WCAG 2.2.2).
+ * Motion follows three rules:
  *
- *   data-reveal   a block that rises into place as it scrolls in.
- *   data-scene    a mockup whose parts act something out.
- *   `armed`       waiting in the first frame.  `play`  running.
+ *   1. The markup is the FINAL frame. Only `InView` (`_landing/motion.tsx`) puts
+ *      something in its first frame, and only once it is running and able to
+ *      play it, so the page is complete without JavaScript, with reduced motion
+ *      and on paper.
+ *   2. Only `transform`, `opacity` and colour move. Nothing reflows.
+ *   3. Everything plays once and ends within five seconds (WCAG 2.2.2).
  */
 
-/*
- * The landing page is dark whatever theme the visitor picked inside the app.
- * Its tokens come from `.dark-mode` on the page's own wrapper; these two cover
- * what sits outside it: the canvas behind an overscroll, and the scrollbar.
- */
+/* What sits outside the page's own wrapper: the overscroll and the scrollbar. */
 html:has([data-landing]) {
     color-scheme: dark;
-    scrollbar-color: rgb(35 35 37) transparent;
+    scrollbar-color: rgb(255 255 255 / 0.18) transparent;
+    background-color: #000;
 }
 
 html:has([data-landing]) body {
-    background-color: rgb(9 9 10);
+    background-color: #000;
 }
 
-/*
- * Headings use Inter's display cut (its `opsz` axis), loaded by the page alone:
- * tighter joints and finer terminals at large sizes, and nothing in the app
- * changes. 590 sits between semibold and medium, where large type stops looking
- * heavy.
- */
-.lp-display {
-    font-family: var(--font-landing), var(--font-body);
-    font-optical-sizing: auto;
-    font-weight: 590;
-    letter-spacing: -0.02em;
-    text-wrap: balance;
+[data-landing] {
+    --lp-card: #0a0a0a;
+    --lp-ink: #121212;
+    --lp-chip: #1f1f1f;
+    --lp-mute: #999;
+    --lp-soft: #e7e7e7;
+    --lp-plain: #ededed;
+    --lp-now: #52a8ff;
+    --lp-good: #62c073;
+    --lp-line: rgb(255 255 255 / 0.145);
+    --lp-idle: rgb(255 255 255 / 0.18);
+
+    font-family: var(--lp-sans), sans-serif;
+    background-color: #000;
+    color: #fff;
 }
 
-/* Only ever seen in passing. The first is the losing half of a crossfade. */
-.lp-was,
-.lp-cursor,
-.lp-lifted,
-.lp-lit,
-.lp-pulse {
-    opacity: 0;
+[data-landing] ::selection {
+    background-color: var(--lp-now);
+    color: #000;
 }
 
-/* Where the moving card starts, measured from the Done column. */
-.lp-board {
-    --slot: 134px; /* one 126px card and the 8px gap under it */
-    --from-x: 0px;
-    --from-y: calc(-186px - var(--slot));
-    --shift: var(--slot);
-}
+/* In a layer, so a utility class on the same element still wins. */
+@layer components {
+    /* --- Type -------------------------------------------------------------------- */
 
-/* Side by side: one card width, both columns' padding and the gap between. */
-@media (width >= 48rem) {
-    .lp-board {
-        --from-x: calc(-100% - 24px);
-        --from-y: 0px;
-        --shift: 0px;
+    /* Inter's display cut is its `opsz` axis; `auto` picks it at these sizes. */
+    .lp-headline,
+    .lp-title {
+        font-family: var(--lp-display), sans-serif;
+        font-optical-sizing: auto;
+        font-weight: 500;
+        text-wrap: balance;
+    }
+
+    /* 32px on a phone to 60px at 1280. */
+    .lp-headline {
+        font-size: clamp(2rem, 1.1552rem + 3.6036vw, 3.75rem);
+        line-height: 1.04;
+        letter-spacing: -0.042em;
+    }
+
+    .lp-title {
+        font-size: 1.25rem;
+        line-height: 1.75rem;
+        letter-spacing: -0.02em;
+    }
+
+    .lp-mono {
+        font-family: var(--lp-data), monospace;
+        font-size: 0.8125rem;
+        line-height: 1.25rem;
+        font-variant-numeric: tabular-nums;
+    }
+
+    .lp-figure {
+        font-family: var(--lp-sans), sans-serif;
+        font-size: 3.5rem;
+        line-height: 1;
+        font-weight: 500;
+        letter-spacing: -0.06em;
+        font-variant-numeric: tabular-nums;
+    }
+
+    /* --- Parts ------------------------------------------------------------------- */
+
+    .lp-wrap {
+        margin-inline: auto;
+        width: 100%;
+        max-width: 100rem;
+        padding-inline: 1.25rem;
+    }
+
+    @media (width >= 48rem) {
+        .lp-wrap {
+            padding-inline: 2rem;
+        }
+    }
+
+    @media (width >= 64rem) {
+        .lp-wrap {
+            padding-inline: 3.5rem;
+        }
+    }
+
+    /* A ring and not a border, so a card's inside keeps its round numbers. */
+    .lp-card {
+        background-color: var(--lp-card);
+        box-shadow: inset 0 0 0 1px var(--lp-line);
+    }
+
+    /* Light falling on a card from its top edge. */
+    .lp-glow {
+        background-image: radial-gradient(60% 24rem at 50% 0, color-mix(in srgb, var(--glow, var(--lp-now)) 9%, transparent), transparent);
+    }
+
+    .lp-btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 0.5rem;
+        border-radius: 0;
+        background-color: #fff;
+        padding: 0.5rem 0.75rem;
+        font-size: 1rem;
+        line-height: 1.5rem;
+        font-weight: 500;
+        white-space: nowrap;
+        color: var(--lp-ink);
+        transition: background-color 150ms;
+    }
+
+    .lp-btn:hover {
+        background-color: var(--lp-plain);
+    }
+
+    .lp-btn-large {
+        padding: 0.75rem 1rem;
+    }
+
+    @media (width >= 40rem) {
+        .lp-btn-large {
+            gap: 0.75rem;
+            padding: 0.75rem 1.25rem;
+            font-size: 1.25rem;
+            line-height: 1.75rem;
+            letter-spacing: -0.01em;
+        }
+    }
+
+    .lp-btn-quiet {
+        background-color: transparent;
+        color: #fff;
+        box-shadow: inset 0 0 0 1px var(--lp-line);
+    }
+
+    .lp-btn-quiet:hover {
+        background-color: rgb(255 255 255 / 0.08);
+    }
+
+    .lp-arrow {
+        width: 0.75rem;
+        height: 0.75rem;
+        flex: none;
+        transition: transform 200ms cubic-bezier(0.2, 0, 0, 1);
+    }
+
+    :is(a, button):hover > .lp-arrow {
+        transform: translate(2px, -2px);
+    }
+
+    [data-landing] :is(a, button, summary, [tabindex='0']):focus-visible {
+        outline: 2px solid var(--lp-now);
+        outline-offset: 3px;
+    }
+
+    /* A status: six pixels of colour and one word. */
+    .lp-chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        border-radius: 100px;
+        background-color: var(--lp-chip);
+        padding: 4px 10px;
+        font-family: var(--lp-data), monospace;
+        font-size: 0.75rem;
+        line-height: 1rem;
+        white-space: nowrap;
+        text-transform: uppercase;
+        color: var(--lp-mute);
+    }
+
+    .lp-dot {
+        width: 6px;
+        height: 6px;
+        flex: none;
+        border-radius: 100px;
+        background-color: var(--dot, var(--lp-mute));
+    }
+
+    /* The progress bar every measurement on the page is drawn with. */
+    .lp-track {
+        position: relative;
+        display: block;
+        width: 100%;
+        height: 6px;
+    }
+
+    .lp-bar {
+        position: absolute;
+        inset-block: 0;
+        border-radius: 2px;
+        background-color: var(--bar, var(--lp-idle));
+    }
+
+    /* Cells that share their lines: each draws its own right and bottom one, and
+       the grid cuts off the outermost. */
+    .lp-cells {
+        display: grid;
+        overflow: hidden;
+        box-shadow: inset 0 0 0 1px var(--lp-line);
+    }
+
+    .lp-cells > * {
+        min-width: 0;
+        box-shadow: 1px 0 0 0 var(--lp-line), 0 1px 0 0 var(--lp-line);
+    }
+
+    .lp-scroll {
+        scrollbar-width: thin;
+        scrollbar-color: var(--lp-idle) transparent;
+    }
+
+    /* --- Hero -------------------------------------------------------------------- */
+
+    .lp-shot {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+    }
+
+    /* The hero's picture keeps its width and shows from the top, so the lit card
+       clears the headline. On a short screen it slides up until the person in it
+       stands above what is written at the bottom. `--feet` is how far down the
+       picture that is, `--written` how tall the writing. */
+    .lp-shot-hero {
+        --feet: 42.75vw;
+        --written: 14.5rem;
+        top: min(0px, max(100svh, 42rem) - var(--written) - var(--feet));
+        bottom: auto;
+        height: auto;
+        aspect-ratio: 16 / 9;
+        mask-image: linear-gradient(#000 70%, transparent);
+    }
+
+    @media (max-aspect-ratio: 4/5) {
+        .lp-shot-hero {
+            --feet: 123.6vw;
+            --written: 23rem;
+            aspect-ratio: 9 / 16;
+        }
+    }
+
+    .lp-scrim {
+        position: absolute;
+        inset-inline: 0;
+        bottom: 0;
+        background-image: linear-gradient(to top, rgb(0 0 0 / 0.76) 0%, rgb(0 0 0 / 0) 93.785%);
+    }
+
+    /* --- Keyboard ---------------------------------------------------------------- */
+
+    .lp-keys {
+        display: grid;
+        grid-template-columns: repeat(var(--columns, 40), minmax(0, 1fr));
+        gap: clamp(3px, 0.55vw, 8px);
+        touch-action: manipulation;
+        user-select: none;
+    }
+
+    .lp-key {
+        position: relative;
+        display: flex;
+        min-width: 0;
+        flex-direction: column;
+        justify-content: space-between;
+        height: clamp(2.75rem, 7.4vw, 7rem);
+        padding: clamp(5px, 0.9vw, 14px);
+        background-color: var(--lp-card);
+        box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.08);
+        color: rgb(255 255 255 / 0.28);
+        transition: background-color 120ms, box-shadow 120ms, color 120ms, transform 120ms;
+    }
+
+    .lp-key[data-on] {
+        cursor: pointer;
+        box-shadow: inset 0 0 0 1px var(--lp-line);
+        color: #fff;
+    }
+
+    .lp-key[data-on]:hover {
+        background-color: var(--lp-ink);
+    }
+
+    .lp-key[data-go] {
+        box-shadow: inset 0 0 0 1px var(--lp-now);
+        background-color: color-mix(in srgb, var(--lp-now) 12%, var(--lp-card));
+    }
+
+    .lp-key[data-down] {
+        background-color: #fff;
+        box-shadow: 0 0 3rem 0 rgb(255 255 255 / 0.22);
+        color: var(--lp-ink);
+        transform: translateY(2px);
+    }
+
+    .lp-key[data-go][data-down] {
+        background-color: var(--lp-now);
+        box-shadow: 0 0 3rem 0 color-mix(in srgb, var(--lp-now) 40%, transparent);
+    }
+
+    /* --- Menu -------------------------------------------------------------------- */
+
+    .lp-menu {
+        position: fixed;
+        inset: 0;
+        width: 100%;
+        max-width: none;
+        height: 100dvh;
+        max-height: none;
+        margin: 0;
+        border: 0;
+        background-color: #000;
+        color: #fff;
+        overscroll-behavior: contain;
+    }
+
+    .lp-menu:not([open]) {
+        display: none;
+    }
+
+    html:has(.lp-menu[open]) {
+        overflow: hidden;
     }
 }
 
-/* In Review has joined, so Done is one column further away. */
-@media (width >= 87.5rem) {
-    .lp-board {
-        --from-x: calc(-200% - 48px);
-    }
-}
+/* --- Motion ------------------------------------------------------------------ */
 
 @media screen and (prefers-reduced-motion: no-preference) and (scripting: enabled) {
-    html:has([data-landing]) {
-        scroll-behavior: smooth;
-    }
-
-    /* Reveals ------------------------------------------------------------- */
-
+    /* Things on this page hang, so they arrive from above. */
     [data-reveal='armed'] {
         opacity: 0;
+        transform: translateY(-1.25rem);
     }
 
     [data-reveal='play'] {
-        animation: lp-rise 700ms cubic-bezier(0.2, 0.7, 0.2, 1) var(--delay, 0ms) backwards;
+        animation: lp-lower 900ms cubic-bezier(0.16, 1, 0.3, 1) var(--delay, 0ms) backwards;
     }
 
-    /* Scenes -------------------------------------------------------------- */
-
-    [data-scene] :is(.lp-step, .lp-travel, .lp-lift, .lp-lifted, .lp-close, .lp-open, .lp-shift, .lp-was, .lp-now, .lp-cursor, .lp-press, .lp-lit, .lp-pulse, .lp-type, .lp-fan, .lp-walk) {
-        animation-duration: var(--run, 700ms);
-        animation-delay: var(--delay, 0ms);
-        animation-fill-mode: both;
-        animation-timing-function: linear;
+    @keyframes lp-lower {
+        from {
+            opacity: 0;
+            transform: translateY(-1.25rem);
+        }
     }
 
-    /* `!important` because the shorthands below would switch it back on. */
-    [data-scene='armed'] :not([data-reveal]) {
-        animation-play-state: paused !important;
-    }
-
-    /* A line, a row or a card arriving. `--at` is when, in the scene's time. */
-    [data-scene] .lp-step {
-        animation-name: lp-rise;
-        animation-duration: 450ms;
-        animation-delay: var(--at, 0ms);
-        animation-timing-function: cubic-bezier(0.2, 0.7, 0.2, 1);
-    }
-
-    /* One value giving way to another, in place. */
-    [data-scene] .lp-was {
-        animation-name: lp-fade-out;
-        animation-duration: 200ms;
-        animation-delay: var(--at, 0ms);
-    }
-
-    [data-scene] .lp-now {
-        animation-name: lp-fade-in;
-        animation-duration: 200ms;
-        animation-delay: var(--at, 0ms);
-    }
-
-    /* The board: a card is picked up, carried to Done, and put down. */
-    .lp-board {
-        --run: 2800ms;
-        --delay: 500ms;
-    }
-
-    [data-scene] .lp-travel {
-        animation-name: lp-travel;
-    }
-
-    [data-scene] .lp-lift {
-        animation-name: lp-lift;
-    }
-
-    [data-scene] .lp-lifted {
-        animation-name: lp-lifted;
-    }
-
-    [data-scene] .lp-close {
-        animation-name: lp-close;
-    }
-
-    [data-scene] .lp-open {
-        animation-name: lp-open;
-    }
-
-    [data-scene] .lp-shift {
-        animation-name: lp-shift;
-    }
-
-    [data-scene] .lp-cursor {
-        animation-name: lp-cursor;
-    }
-
-    /* The prompt, one character per step. */
-    [data-scene] .lp-type {
-        display: inline-block;
-        animation-name: lp-type;
-        animation-duration: calc(var(--chars) * 20ms);
-        animation-delay: var(--at, 0ms);
-        animation-timing-function: steps(var(--chars), end);
-    }
-
-    /* The path of an issue: a light runs up each branch, and its stage glows. */
-    [data-scene] .lp-pulse {
-        animation-name: lp-pulse;
-        animation-duration: 900ms;
-        animation-delay: var(--at, 0ms);
-        animation-timing-function: cubic-bezier(0.4, 0, 0.4, 1);
-    }
-
-    [data-scene] .lp-lit {
-        animation-name: lp-lit;
-        animation-duration: 1100ms;
-        animation-delay: var(--at, 0ms);
-        animation-timing-function: ease-out;
-    }
-
-    /* Documents: the sheets behind the first one fan out. */
-    [data-scene] .lp-fan {
-        animation-name: lp-fan;
-        animation-duration: 900ms;
-        animation-delay: 150ms;
-        animation-timing-function: cubic-bezier(0.2, 0.7, 0.2, 1);
-    }
-
-    /* The command menu's highlight, down two rows. */
-    [data-scene] .lp-walk {
-        animation-name: lp-walk;
-        animation-duration: 1500ms;
-        animation-delay: 400ms;
-        animation-timing-function: cubic-bezier(0.3, 0, 0.2, 1);
-    }
-
-    /* Daily Challenges: the Add button goes down and comes back up. */
-    [data-scene] .lp-press {
-        animation-name: lp-press;
-        animation-duration: 260ms;
-        animation-delay: var(--at, 0ms);
-    }
-
-    /* Pricing: what each team size costs, as a length. */
-    [data-scene] .lp-grow {
-        animation: lp-grow 800ms cubic-bezier(0.2, 0.7, 0.2, 1) var(--at, 0ms) both;
-    }
-
-    /* The cycle chart. `Burndown` draws one polyline over one polygon. */
-    [data-scene] .lp-chart polyline {
-        stroke-dasharray: 240; /* a little over the line's own length */
-        animation: lp-draw 1800ms cubic-bezier(0.5, 0, 0.2, 1) 250ms both;
-    }
-
-    [data-scene] .lp-chart polygon {
-        animation: lp-area 700ms ease-out 1500ms both;
-    }
-
-    [data-scene] .lp-chart circle {
-        animation: lp-fade-in 250ms ease-out 1750ms both;
-    }
-}
-
-@keyframes lp-rise {
-    from {
-        opacity: 0;
-        transform: translateY(12px);
-    }
-}
-
-@keyframes lp-fade-in {
-    from {
-        opacity: 0;
-    }
-    to {
-        opacity: 1;
-    }
-}
-
-@keyframes lp-fade-out {
-    from {
-        opacity: 1;
-    }
-    to {
-        opacity: 0;
-    }
-}
-
-@keyframes lp-travel {
-    0%,
-    24% {
-        transform: translate(var(--from-x), var(--from-y));
-        animation-timing-function: cubic-bezier(0.6, 0, 0.2, 1);
-    }
-    62%,
-    100% {
-        transform: none;
-    }
-}
-
-@keyframes lp-lift {
-    0%,
-    16% {
-        transform: none;
-        animation-timing-function: ease-out;
-    }
-    23%,
-    62% {
-        transform: rotate(1.5deg);
-        animation-timing-function: ease-in-out;
-    }
-    70%,
-    100% {
-        transform: none;
-    }
-}
-
-@keyframes lp-lifted {
-    0%,
-    16% {
-        opacity: 0;
-    }
-    23%,
-    62% {
-        opacity: 1;
-    }
-    70%,
-    100% {
-        opacity: 0;
-    }
-}
-
-@keyframes lp-close {
-    0%,
-    34% {
-        transform: translateY(var(--slot));
-        animation-timing-function: cubic-bezier(0.3, 0, 0.2, 1);
-    }
-    50%,
-    100% {
-        transform: none;
-    }
-}
-
-@keyframes lp-open {
-    0%,
-    40% {
-        transform: translateY(calc(var(--slot) * -1));
-        animation-timing-function: cubic-bezier(0.3, 0, 0.2, 1);
-    }
-    56%,
-    100% {
-        transform: none;
-    }
-}
-
-@keyframes lp-shift {
-    0%,
-    34% {
-        transform: translateY(var(--shift));
-        animation-timing-function: cubic-bezier(0.3, 0, 0.2, 1);
-    }
-    50%,
-    100% {
-        transform: none;
-    }
-}
-
-@keyframes lp-cursor {
-    0% {
-        opacity: 0;
-        transform: translate(72px, 88px);
-        animation-timing-function: cubic-bezier(0.3, 0, 0.2, 1);
-    }
-    6% {
-        opacity: 1;
-    }
-    15%,
-    74% {
-        opacity: 1;
-        transform: none;
-        animation-timing-function: ease-in-out;
-    }
-    100% {
-        opacity: 0;
-        transform: translate(48px, 72px);
-    }
-}
-
-@keyframes lp-type {
-    from {
-        clip-path: inset(0 100% 0 0);
-    }
-    to {
-        clip-path: inset(0);
-    }
-}
-
-/* The light sits in the box's far corner, so moving the box moves it along. */
-@keyframes lp-pulse {
-    0% {
-        opacity: 0;
-        transform: translateX(-100%);
-    }
-    15% {
-        opacity: 1;
-    }
-    60% {
-        opacity: 1;
-        transform: none;
-    }
-    90% {
-        opacity: 1;
-    }
-    100% {
-        opacity: 0;
-        transform: translateY(-100%);
-    }
-}
-
-@keyframes lp-lit {
-    25% {
-        opacity: 1;
-    }
-}
-
-@keyframes lp-fan {
-    from {
-        rotate: var(--from);
-    }
-    to {
-        rotate: 0deg;
-    }
-}
-
-@keyframes lp-walk {
-    0%,
-    15% {
-        transform: translateY(-80px);
-    }
-    40%,
-    60% {
-        transform: translateY(-40px);
-    }
-    85%,
-    100% {
-        transform: none;
-    }
-}
-
-@keyframes lp-press {
-    50% {
-        transform: scale(0.94);
-    }
-}
-
-@keyframes lp-grow {
-    from {
+    /* Bars that fill once, from the left. `--at` and `--for` set the clock. */
+    [data-scene='armed'] .lp-fill {
         transform: scaleX(0);
     }
-}
 
-@keyframes lp-draw {
-    from {
-        stroke-dashoffset: 240;
+    [data-scene='play'] .lp-fill {
+        transform-origin: left;
+        animation: lp-fill var(--for, 700ms) cubic-bezier(0.2, 0, 0, 1) var(--at, 0ms) backwards;
     }
-    to {
-        stroke-dashoffset: 0;
-    }
-}
 
-@keyframes lp-area {
-    from {
-        opacity: 0;
+    @keyframes lp-fill {
+        from {
+            transform: scaleX(0);
+        }
     }
-    to {
-        opacity: 0.18;
+
+    /* A session replays at a tenth of the speed it was recorded at. */
+    [data-scene='armed'] .lp-call {
+        transform: scaleX(0);
+    }
+
+    [data-scene='armed'] .lp-row {
+        opacity: 0.35;
+    }
+
+    [data-scene='play'] .lp-call {
+        transform-origin: left;
+        animation: lp-fill var(--for) linear var(--at) backwards;
+    }
+
+    [data-scene='play'] .lp-row {
+        animation: lp-wake 200ms ease-out var(--at) backwards;
+    }
+
+    @keyframes lp-wake {
+        from {
+            opacity: 0.35;
+        }
+    }
+
+    .lp-menu[open] {
+        animation: lp-appear 200ms ease-out;
+    }
+
+    .lp-menu[open] li {
+        animation: lp-lower 500ms cubic-bezier(0.16, 1, 0.3, 1) calc(var(--i) * 40ms) backwards;
+    }
+
+    @keyframes lp-appear {
+        from {
+            opacity: 0;
+        }
     }
 }

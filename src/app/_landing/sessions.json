@@ -1,0 +1,249 @@
+[
+  {
+    "ask": "Take the login bug, fix it and tell us when it is done.",
+    "role": "ADMIN",
+    "ms": 437.8,
+    "spans": [
+      {
+        "tool": "whoami",
+        "seen": "you",
+        "start": 0,
+        "ms": 11.4
+      },
+      {
+        "tool": "search_tickets",
+        "seen": "login",
+        "start": 11.4,
+        "ms": 19.1
+      },
+      {
+        "tool": "get_ticket",
+        "seen": "ENG-13",
+        "start": 30.5,
+        "ms": 30.2
+      },
+      {
+        "tool": "update_ticket",
+        "seen": "Assigned to you",
+        "start": 60.7,
+        "ms": 96.5
+      },
+      {
+        "tool": "move_ticket",
+        "seen": "In Progress",
+        "start": 157.2,
+        "ms": 71
+      },
+      {
+        "tool": "create_comment",
+        "seen": "What was wrong",
+        "start": 228.2,
+        "ms": 71.3
+      },
+      {
+        "tool": "create_ticket",
+        "seen": "Test the login redirect",
+        "start": 299.5,
+        "ms": 75.1
+      },
+      {
+        "tool": "move_ticket",
+        "seen": "Done",
+        "start": 374.6,
+        "ms": 63.2
+      }
+    ]
+  },
+  {
+    "ask": "File the three things we just talked about.",
+    "role": "ADMIN",
+    "ms": 350.1,
+    "spans": [
+      {
+        "tool": "get_project",
+        "seen": "ENG",
+        "start": 0,
+        "ms": 28.8
+      },
+      {
+        "tool": "search_tickets",
+        "seen": "csv",
+        "start": 28.8,
+        "ms": 33.4
+      },
+      {
+        "tool": "create_ticket",
+        "seen": "Export a board as CSV",
+        "start": 62.2,
+        "ms": 78.7
+      },
+      {
+        "tool": "create_ticket",
+        "seen": "Rate limit the webhook",
+        "start": 140.9,
+        "ms": 66
+      },
+      {
+        "tool": "create_ticket",
+        "seen": "Flaky invite test",
+        "start": 206.9,
+        "ms": 66.2
+      },
+      {
+        "tool": "move_ticket_to_board",
+        "seen": "Main",
+        "start": 273.1,
+        "ms": 77
+      }
+    ]
+  },
+  {
+    "ask": "Clear out the old board.",
+    "role": "MEMBER",
+    "ms": 166.6,
+    "spans": [
+      {
+        "tool": "get_organization",
+        "seen": "Acme",
+        "start": 0,
+        "ms": 26.8
+      },
+      {
+        "tool": "get_project",
+        "seen": "ENG",
+        "start": 26.8,
+        "ms": 31.5
+      },
+      {
+        "tool": "get_board",
+        "seen": "Main",
+        "start": 58.3,
+        "ms": 26.6
+      },
+      {
+        "tool": "delete_board",
+        "seen": "Main",
+        "start": 84.9,
+        "ms": 27.1,
+        "refused": "You don't have permission to do that."
+      },
+      {
+        "tool": "create_ticket",
+        "seen": "Ask an admin to delete Main",
+        "start": 112,
+        "ms": 54.6
+      }
+    ]
+  },
+  {
+    "ask": "Write up the release checklist and share a link.",
+    "role": "ADMIN",
+    "ms": 234,
+    "spans": [
+      {
+        "tool": "list_documents",
+        "seen": "ENG",
+        "start": 0,
+        "ms": 21.5
+      },
+      {
+        "tool": "create_document",
+        "seen": "Releases",
+        "start": 21.5,
+        "ms": 72.6
+      },
+      {
+        "tool": "create_document",
+        "seen": "Checklist",
+        "start": 94.1,
+        "ms": 60.8
+      },
+      {
+        "tool": "get_document",
+        "seen": "Checklist",
+        "start": 154.9,
+        "ms": 26.7
+      },
+      {
+        "tool": "set_document_shared",
+        "seen": "Public link",
+        "start": 181.7,
+        "ms": 52.3
+      }
+    ]
+  },
+  {
+    "ask": "Plan my day and remind me about the release.",
+    "role": "ADMIN",
+    "ms": 236.5,
+    "spans": [
+      {
+        "tool": "list_challenges",
+        "seen": "Acme",
+        "start": 0,
+        "ms": 23.6
+      },
+      {
+        "tool": "search_tickets",
+        "seen": "invite",
+        "start": 23.6,
+        "ms": 21.4
+      },
+      {
+        "tool": "add_challenge",
+        "seen": "ENG-17",
+        "start": 45,
+        "ms": 52.6
+      },
+      {
+        "tool": "search_tickets",
+        "seen": "webhook",
+        "start": 97.6,
+        "ms": 29.3
+      },
+      {
+        "tool": "add_challenge",
+        "seen": "ENG-16",
+        "start": 126.9,
+        "ms": 65.2
+      },
+      {
+        "tool": "create_reminder",
+        "seen": "Tomorrow, 09:00",
+        "start": 192.1,
+        "ms": 44.4
+      }
+    ]
+  },
+  {
+    "ask": "Have me check the backups every Monday.",
+    "role": "ADMIN",
+    "ms": 113.5,
+    "spans": [
+      {
+        "tool": "whoami",
+        "seen": "you",
+        "start": 0,
+        "ms": 14.2
+      },
+      {
+        "tool": "list_recurring_tickets",
+        "seen": "ENG",
+        "start": 14.2,
+        "ms": 23.2
+      },
+      {
+        "tool": "create_recurring_ticket",
+        "seen": "Weekly, Monday 08:00",
+        "start": 37.4,
+        "ms": 55.8
+      },
+      {
+        "tool": "list_recurring_tickets",
+        "seen": "ENG",
+        "start": 93.2,
+        "ms": 20.3
+      }
+    ]
+  }
+]
