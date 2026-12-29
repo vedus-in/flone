@@ -45,7 +45,7 @@ const PREFERENCES = [
   {
     name: 'notifyOrgMembership',
     label: 'When I am added to an organization',
-    hint: 'One message when somebody adds you to a workspace.',
+    hint: 'One message when somebody adds you.',
   },
 ] as const;
 
@@ -90,7 +90,7 @@ export default async function AccountPage() {
         />
 
         <section aria-labelledby="interface-heading">
-          <Card className="flex-row flex-wrap items-center justify-between gap-4 p-6">
+          <Card className="flex-row flex-wrap items-center justify-between gap-4">
             <Card.Header>
               <Card.Title id="interface-heading">Interface theme</Card.Title>
               <Card.Description>Applies to this browser.</Card.Description>
@@ -100,14 +100,11 @@ export default async function AccountPage() {
         </section>
 
         <section aria-labelledby="notifications-heading">
-          <Card className="gap-4 p-6">
+          <Card>
             <Card.Header>
-              <Card.Title id="notifications-heading" className="text-base">
-                Email notifications
-              </Card.Title>
+              <Card.Title id="notifications-heading">Email notifications</Card.Title>
               <Card.Description>
-                Security messages — a password change, a new MCP access token — are always sent and
-                cannot be turned off.
+                Security messages, like a password change or a new access token, are always sent.
               </Card.Description>
             </Card.Header>
 
@@ -162,11 +159,9 @@ export default async function AccountPage() {
         {/* becomes a way to make a stranger's phone ring every morning.         */}
         {/* ------------------------------------------------------------------ */}
         <section aria-labelledby="phone-heading">
-          <Card className="gap-4 p-6">
+          <Card>
             <Card.Header>
-              <Card.Title id="phone-heading" className="text-base">
-                Phone number
-              </Card.Title>
+              <Card.Title id="phone-heading">Phone number</Card.Title>
               <Card.Description>
                 Used only by reminders you or a teammate schedule as a call. We confirm it by
                 phoning you once with a six-digit code.
@@ -268,7 +263,7 @@ export default async function AccountPage() {
                      valid Indian mobile AND a valid US toll-free number, and
                      guessing between them silently phones a stranger. The `+`
                      makes the user say which they meant. */
-                  hint="International format, starting with the country code — for example +14155550100 or +919876543210."
+                  hint="Start with the country code, for example +14155550100 or +919876543210."
                 >
                   <Input
                     id="phone"

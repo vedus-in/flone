@@ -80,7 +80,7 @@ export default async function AdminPage() {
       <PageBody width="wide" className="flex flex-col gap-8">
         <PageHeader
           title="Site administration"
-          description="Instance-wide controls: who may join this deployment, and who administers it."
+          description="Who can join this Flone, and who runs it."
         />
 
         <Card>

@@ -38,7 +38,7 @@ export default function NotFound() {
           </p>
         </div>
 
-        <ButtonLink href="/" color="primary">
+        <ButtonLink href="/" color="primary" size="md">
           Back to your boards
         </ButtonLink>
       </div>

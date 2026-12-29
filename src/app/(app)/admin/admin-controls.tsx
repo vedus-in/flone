@@ -160,7 +160,7 @@ export function UserAdminTable({
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="w-full overflow-x-auto rounded-xl ring-1 ring-secondary">
+      <div className="w-full overflow-x-auto rounded-lg border border-secondary">
         <TableRoot size="sm" aria-label="Accounts on this instance">
           <TableHeader>
             <TableHead isRowHeader>Name</TableHead>
@@ -180,30 +180,29 @@ export function UserAdminTable({
             )}
           >
             {(user) => (
-              <TableRow id={user.id} textValue={user.name}>
-                <TableCell textValue={user.name}>
+              <TableRow id={user.id} textValue={user.name} className="h-12">
+                <TableCell className="py-2 whitespace-nowrap" textValue={user.name}>
                   <span className="font-medium text-primary">{user.name}</span>
-                  {user.isSelf ? <span className="ms-2 text-xs text-tertiary">you</span> : null}
+                  {user.isSelf ? <span className="ms-2 text-xs text-tertiary">You</span> : null}
                 </TableCell>
 
-                <TableCell className="text-tertiary">{user.email}</TableCell>
+                <TableCell className="py-2 text-tertiary">{user.email}</TableCell>
 
-                <TableCell className="whitespace-nowrap text-tertiary" textValue={user.joinedLabel}>
+                <TableCell className="py-2 whitespace-nowrap text-tertiary" textValue={user.joinedLabel}>
                   <time dateTime={user.joinedISO}>{user.joinedLabel}</time>
                 </TableCell>
 
-                <TableCell textValue={user.isAdmin ? 'Yes' : 'No'}>
+                <TableCell className="py-2" textValue={user.isAdmin ? 'Yes' : 'No'}>
                   {user.isAdmin ? (
                     <Badge tone="accent">Admin</Badge>
                   ) : (
                     <span className="text-tertiary">
-                      <span aria-hidden="true">&mdash;</span>
                       <span className="visually-hidden">Not an administrator</span>
                     </span>
                   )}
                 </TableCell>
 
-                <TableCell textValue={user.isAdmin ? 'Revoke admin' : 'Make admin'}>
+                <TableCell className="py-2" textValue={user.isAdmin ? 'Revoke admin' : 'Make admin'}>
                   <form action={formAction} className="flex justify-end">
                     <input type="hidden" name="userId" value={user.id} readOnly />
                     <input
@@ -233,8 +232,8 @@ export function UserAdminTable({
       <ActionStatus state={state} />
 
       <p className="text-xs text-tertiary">
-        Site administrators govern this instance &mdash; registration, and each other. It
-        grants no access to any organization&rsquo;s projects, boards or tickets. You cannot
+        Site administrators control registration and each other. That
+        grants no access to any organization&rsquo;s projects, boards or issues. You cannot
         revoke your own access, and the last remaining administrator cannot be removed.
       </p>
     </div>

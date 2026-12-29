@@ -1,23 +1,16 @@
 import { headers } from 'next/headers';
 
-import {
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRoot,
-  TableRow,
-} from '@/components/table';
 import { loadPage, requireUser } from '@/lib/authz';
 import { prisma } from '@/lib/db';
 import { PageBar, PageBody } from '@/components/page-bar';
-import { Badge, PageHeader, SubmitButton } from '@/components/ui';
+import { SettingsRow } from '@/components/settings-ui';
+import { Badge, Card, PageHeader, SubmitButton } from '@/components/ui';
 import { ActionForm } from '../action-form';
 import { McpSetup } from './mcp-setup';
 import { revokeSession } from './actions';
 
 /**
- * MCP access — mint a token, see what is live, revoke anything.
+ * MCP access: mint a token, see what is live, revoke anything.
  *
  * The token is a session token, so this page doubles as the account's session
  * list: a browser sign-in and an MCP client are the same kind of credential and
@@ -31,6 +24,7 @@ const STAMP = new Intl.DateTimeFormat('en-US', {
   hour: '2-digit',
   minute: '2-digit',
   timeZone: 'UTC',
+  timeZoneName: 'short',
 });
 
 export default async function TokensPage() {
@@ -54,72 +48,60 @@ export default async function TokensPage() {
   return (
     <>
       <PageBar crumbs={[{ label: 'MCP access' }]} />
-      <PageBody width="wide" className="flex flex-col gap-8">
+      <PageBody className="flex flex-col gap-8">
         <PageHeader
           title="MCP access"
-          description="Let an AI assistant read and update your boards through the Model Context Protocol."
+          description="Let an AI assistant read and update your issues through the Model Context Protocol."
         />
 
         <McpSetup endpoint={endpoint} />
 
-        <section className="flex flex-col gap-4" aria-labelledby="sessions-heading">
-          <h2 id="sessions-heading" className="text-sm font-medium text-primary">
-            Active sessions and tokens
-          </h2>
+        <section aria-labelledby="sessions-heading">
+          <Card>
+            <Card.Header>
+              <Card.Title id="sessions-heading">Active sessions and tokens</Card.Title>
+              <Card.Description>
+                A token looks the same as a browser sign-in here. Revoke anything you do not
+                recognise. The newest is first.
+              </Card.Description>
+            </Card.Header>
 
-          <div className="w-full overflow-x-auto rounded-xl ring-1 ring-secondary">
-            <TableRoot size="sm" aria-label="Your active sessions and tokens">
-              <TableHeader>
-                <TableHead isRowHeader className="w-full">
-                  Created
-                </TableHead>
-                <TableHead className="whitespace-nowrap">Expires</TableHead>
-                <TableHead className="whitespace-nowrap text-end">Revoke</TableHead>
-              </TableHeader>
-
-              <TableBody>
-                {sessions.map((session) => {
-                  const isCurrent = session.id === user.sessionId;
-                  return (
-                    <TableRow key={session.id} id={session.id}>
-                      <TableCell>
-                        <div className="flex flex-wrap items-center gap-2 py-1">
-                          <span className="text-primary tabular-nums">
-                            {STAMP.format(session.createdAt)}
-                          </span>
+            <ul className="flex flex-col gap-2">
+              {sessions.map((session) => {
+                const isCurrent = session.id === user.sessionId;
+                const created = STAMP.format(session.createdAt);
+                return (
+                  <li key={session.id}>
+                    <SettingsRow className="flex-nowrap justify-between gap-3">
+                      <div className="flex min-w-0 flex-col gap-0.5">
+                        <span className="flex flex-wrap items-center gap-2 text-sm text-primary tabular-nums">
+                          Created {created}
                           {isCurrent ? <Badge tone="accent">This browser</Badge> : null}
-                        </div>
-                      </TableCell>
-                      <TableCell className="whitespace-nowrap align-middle text-tertiary tabular-nums">
-                        {STAMP.format(session.expiresAt)}
-                      </TableCell>
-                      <TableCell className="align-middle">
-                        <ActionForm
-                          action={revokeSession}
-                          className="flex justify-end"
-                          aria-label={`Revoke the session created ${STAMP.format(session.createdAt)}`}
+                        </span>
+                        <span className="text-xs text-tertiary tabular-nums">
+                          Expires {STAMP.format(session.expiresAt)}
+                        </span>
+                      </div>
+                      <ActionForm
+                        action={revokeSession}
+                        className="flex shrink-0"
+                        aria-label={`Revoke the session created ${created}`}
+                      >
+                        <input type="hidden" name="sessionId" value={session.id} />
+                        <SubmitButton
+                          color="secondary-destructive"
+                          size="sm"
+                          pendingLabel="Revoking..."
                         >
-                          <input type="hidden" name="sessionId" value={session.id} />
-                          <SubmitButton
-                            color="secondary-destructive"
-                            size="sm"
-                            pendingLabel="Revoking..."
-                          >
-                            {isCurrent ? 'Sign out' : 'Revoke'}
-                          </SubmitButton>
-                        </ActionForm>
-                      </TableCell>
-                    </TableRow>
-                  );
-                })}
-              </TableBody>
-            </TableRoot>
-          </div>
-
-          <p className="max-w-prose text-xs text-tertiary">
-            A token is indistinguishable from a browser sign-in here, so revoke anything you do not
-            recognise — the newest row is the one you just created.
-          </p>
+                          {isCurrent ? 'Sign out' : 'Revoke'}
+                        </SubmitButton>
+                      </ActionForm>
+                    </SettingsRow>
+                  </li>
+                );
+              })}
+            </ul>
+          </Card>
         </section>
       </PageBody>
     </>

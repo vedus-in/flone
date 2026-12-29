@@ -55,15 +55,15 @@ export default function AppError({
             Something went wrong
           </h1>
           <p className="max-w-[44ch] text-pretty text-sm leading-relaxed text-tertiary">
-            This page couldn’t be loaded. The problem has been logged — trying again usually works.
+            This page couldn’t be loaded. The problem has been logged. Trying again usually works.
           </p>
         </div>
 
         <div className="flex flex-wrap items-center justify-center gap-2">
-          <Button color="primary" onPress={reset}>
+          <Button color="primary" size="md" onPress={reset}>
             Try again
           </Button>
-          <ButtonLink href="/">Back to your boards</ButtonLink>
+          <ButtonLink href="/" size="md">Back to your boards</ButtonLink>
         </div>
 
         {error.digest ? (
