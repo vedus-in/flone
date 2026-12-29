@@ -28,10 +28,9 @@ Bun.plugin({
     build.module('server-only', () => ({ exports: {}, loader: 'object' }));
     // A new address per call, so the sign-up limit never decides a result.
     let calls = 0;
-    build.module('next/headers', () => ({
-      exports: { headers: async () => new Headers({ 'x-real-ip': `check-${(calls += 1)}` }) },
-      loader: 'object',
-    }));
+    const headers = async () => new Headers({ 'x-real-ip': `check-${(calls += 1)}` });
+    const cookies = () => assert.fail('no check here should touch a cookie');
+    build.module('next/headers', () => ({ exports: { headers, cookies }, loader: 'object' }));
   },
 });
 
