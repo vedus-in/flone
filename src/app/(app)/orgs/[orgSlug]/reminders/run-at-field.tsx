@@ -89,10 +89,13 @@ function defaultValue(): CalendarDateTime {
   return new CalendarDateTime(tomorrow.year, tomorrow.month, tomorrow.day, 9, 0);
 }
 
-/** The given instant on the browser's own clock, or the default once it has passed. */
+/**
+ * The given instant on the browser's own clock. One that has passed since the
+ * page loaded is shown as it is: the action refuses it, where a default put in
+ * its place would be saved as a time nobody picked.
+ */
 function startingValue(initial: string | undefined): CalendarDateTime {
-  if (!initial || new Date(initial).getTime() <= Date.now()) return defaultValue();
-  return toCalendarDateTime(parseAbsoluteToLocal(initial));
+  return initial ? toCalendarDateTime(parseAbsoluteToLocal(initial)) : defaultValue();
 }
 
 const pad = (value: number) => String(value).padStart(2, '0');
