@@ -113,7 +113,8 @@ export function RegisterForm({ beta, google }: { beta: boolean; google: boolean 
               name="name"
               type="text"
               autoComplete="name"
-              autoFocus
+              // Focus would jump past the Google button above.
+              autoFocus={!google}
               required
               maxLength={80}
               value={name}

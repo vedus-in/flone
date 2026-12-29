@@ -65,7 +65,8 @@ export function LoginForm({ google, notice }: { google: boolean; notice?: string
               type="email"
               inputMode="email"
               autoComplete="email"
-              autoFocus
+              // Focus would jump past the Google button above.
+              autoFocus={!google}
               required
               maxLength={254}
               value={email}

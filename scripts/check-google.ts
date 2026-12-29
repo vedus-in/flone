@@ -2,8 +2,9 @@
  * Asserts which Flone account a Google sign-in opens.
  *
  * Every mistake here is silent and looks like success: somebody is signed in,
- * just not to their own account. The account half needs a database, so it is
- * skipped without one, and fails instead of skipping on CI.
+ * just not to their own account. The account half needs a database with nobody in
+ * it, because it opens and closes registration, so it is skipped without one and
+ * never touches a real instance. On CI a skip is a failure.
  *
  *   bun scripts/check-google.ts
  */
@@ -107,9 +108,8 @@ async function accountChecks(): Promise<boolean> {
   if (!process.env.DATABASE_URL) return false;
 
   const { prisma } = await import('../src/lib/db.ts');
-  try {
-    await prisma.$queryRaw`SELECT 1`;
-  } catch {
+  const accounts = await prisma.user.count().catch(() => null);
+  if (accounts !== 0) {
     await prisma.$disconnect();
     return false;
   }
@@ -123,7 +123,6 @@ async function accountChecks(): Promise<boolean> {
     id: `${run}-${who}`,
     email: `${run}-${who}@gmail.com`,
     name: 'From Google',
-    emailVerified: true,
     isMailboxOwner: true,
     ...changes,
   });
@@ -137,7 +136,7 @@ async function accountChecks(): Promise<boolean> {
   const before = await prisma.appSetting.findFirstOrThrow({
     select: { registrationEnabled: true, updatedById: true },
   });
-  // Keeps the instance from looking empty, which would open registration.
+  // Without an account the instance counts as new, which opens registration.
   const admin = await existing('admin', new Date());
 
   try {
@@ -178,23 +177,31 @@ async function accountChecks(): Promise<boolean> {
       assert.equal(await prisma.session.count({ where: { userId: user.id } }), 0);
     });
 
-    const REFUSED = { ok: false, error: 'google-password' };
+    await check('two devices linking one account at once leave a working session', async () => {
+      const user = await existing('race', null);
+      const attempt = async () => {
+        const outcome = await accountForGoogle(identity('race'));
+        if (outcome.ok) await createSession(outcome.userId);
+        return outcome.ok;
+      };
+      const signedIn = (await Promise.all([attempt(), attempt()])).filter(Boolean).length;
+      assert.ok(signedIn >= 1);
+      assert.equal(await prisma.session.count({ where: { userId: user.id } }), signedIn);
+    });
 
-    await check('an address Google does not run never opens an existing account', async () => {
+    await check('an address Google does not run opens nothing, old or new', async () => {
       const user = await existing('elsewhere', new Date());
-      const outcome = await accountForGoogle(identity('elsewhere', { isMailboxOwner: false }));
-      assert.deepEqual(outcome, REFUSED);
+      for (const who of ['elsewhere', 'nobody']) {
+        const outcome = await accountForGoogle(identity(who, { isMailboxOwner: false }));
+        assert.deepEqual(outcome, { ok: false, error: 'google-address' });
+      }
       assert.equal((await reload(user.id)).googleId, null);
+      assert.equal(await prisma.user.count({ where: { email: identity('nobody').email } }), 0);
     });
 
     await check('an account linked to one Google account refuses a second', async () => {
       const second = identity('confirmed', { id: `${run}-second` });
-      assert.deepEqual(await accountForGoogle(second), REFUSED);
-    });
-
-    await check('an address Google has not confirmed is refused', async () => {
-      const outcome = await accountForGoogle(identity('unproven', { emailVerified: false }));
-      assert.deepEqual(outcome, { ok: false, error: 'google-unverified' });
+      assert.deepEqual(await accountForGoogle(second), { ok: false, error: 'google-password' });
     });
 
     await check('closed registration stops new people but not existing ones', async () => {
@@ -216,7 +223,7 @@ const ranAccountChecks = await accountChecks();
 
 console.log(`check-google: ${passed} assertions passed`);
 if (!ranAccountChecks) {
-  console.log('check-google: account checks SKIPPED (no reachable database)');
+  console.log('check-google: account checks SKIPPED (needs a migrated database with no accounts)');
   if (!['', 'false', '0'].includes((process.env.CI ?? '').toLowerCase())) {
     console.error('check-google: CI is set, so a skipped check is a failed one.');
     process.exit(1);

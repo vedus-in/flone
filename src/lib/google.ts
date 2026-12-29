@@ -108,11 +108,10 @@ export type GoogleIdentity = {
   id: string;
   email: string;
   name: string | null;
-  emailVerified: boolean;
   /**
-   * Google runs this mailbox: it is a Gmail address or belongs to a Workspace
-   * domain. For any other address a Google account only shows that its owner
-   * could read that mailbox on the day they signed up with it.
+   * Google runs this mailbox: it is a confirmed Gmail address or belongs to a
+   * Workspace domain. For any other address a Google account only shows that its
+   * owner could read that mailbox on the day they signed up with it.
    */
   isMailboxOwner: boolean;
 };
@@ -147,7 +146,6 @@ export function readIdToken(
     id: claims.sub,
     email: claims.email,
     name: claims.name ?? null,
-    emailVerified: claims.email_verified,
     isMailboxOwner:
       claims.email_verified && (/@gmail\.com$/i.test(claims.email) || Boolean(claims.hd)),
   };

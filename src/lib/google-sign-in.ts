@@ -13,10 +13,12 @@ import { emailSchema, userNameSchema } from '@/lib/validation';
  *
  * Two ways this goes wrong, and both hand an account to the wrong person:
  *
- *  - LINKING TOO EASILY. A Google account can carry an address on a domain
- *    Google does not run, checked once and possibly years ago. If that address
- *    has since moved to somebody else, trusting Google would open their Flone
- *    account. So an existing account is linked only when `isMailboxOwner`.
+ *  - TRUSTING AN OLD ADDRESS. A Google account can carry an address on a domain
+ *    Google does not run, checked once and possibly years ago. If it has since
+ *    moved to somebody else, trusting Google would open their Flone account. A
+ *    new account is no safer: an organization admin who adds that address would
+ *    let in whoever holds the account. So nothing happens without
+ *    `isMailboxOwner`, and those people confirm by email like everyone else.
  *
  *  - LINKING ONTO A TRAP. Anyone can register someone else's address and wait.
  *    The account is unusable until confirmed, but signing in with Google
@@ -29,10 +31,10 @@ export const GOOGLE_ERRORS = {
   google: 'Google sign-in did not finish. Please try again.',
   'google-limit': ERRORS.RATE_LIMITED,
   'google-closed': 'Registration is currently closed.',
-  'google-unverified':
-    'Google has not confirmed that email address. Sign up with your email and a password instead.',
+  'google-address':
+    'Google sign-in works with Gmail and Google Workspace addresses only. Use your email and a password instead.',
   'google-password':
-    'That email address already has a Flone account. Sign in with your password instead.',
+    'That email address is linked to a different Google account. Sign in with your password instead.',
 } as const;
 
 export type GoogleError = keyof typeof GOOGLE_ERRORS;
@@ -57,7 +59,7 @@ export async function accountForGoogle(identity: GoogleIdentity): Promise<Google
   if (linked) return { ok: true, userId: linked.id };
 
   const parsedEmail = emailSchema.safeParse(identity.email);
-  if (!identity.emailVerified || !parsedEmail.success) return refuse('google-unverified');
+  if (!identity.isMailboxOwner || !parsedEmail.success) return refuse('google-address');
 
   const email = parsedEmail.data;
   const name = displayName(identity.name, email);
@@ -68,23 +70,25 @@ export async function accountForGoogle(identity: GoogleIdentity): Promise<Google
   });
 
   if (existing) {
-    // Already linked to a different Google account: the address was recreated at
-    // Google's end. A password reset still lets the mailbox's owner in.
-    if (existing.googleId !== null || !identity.isMailboxOwner) return refuse('google-password');
+    // The address was recreated at Google's end. A password reset still lets the
+    // mailbox's owner in.
+    if (existing.googleId !== null) return refuse('google-password');
 
     const isUnconfirmed = existing.emailVerified === null;
-    const [{ count }] = await prisma.$transaction([
-      prisma.user.updateMany({
+    const isLinked = await prisma.$transaction(async (tx) => {
+      const { count } = await tx.user.updateMany({
         // Repeats what was just read, so a change in between links nothing.
         where: { id: existing.id, googleId: null, emailVerified: existing.emailVerified },
         data: {
           googleId: identity.id,
           ...(isUnconfirmed ? { passwordHash: null, name, emailVerified: new Date() } : {}),
         },
-      }),
-      ...(isUnconfirmed ? [prisma.session.deleteMany({ where: { userId: existing.id } })] : []),
-    ]);
-    return count === 1 ? { ok: true, userId: existing.id } : refuse('google');
+      });
+      if (count !== 1) return false;
+      if (isUnconfirmed) await tx.session.deleteMany({ where: { userId: existing.id } });
+      return true;
+    });
+    return isLinked ? { ok: true, userId: existing.id } : refuse('google');
   }
 
   if (!(await isRegistrationOpen())) return refuse('google-closed');
