@@ -334,6 +334,9 @@ export function AttachImageButton({
         <IconAttach className="size-4" />
         {attach.uploading ? <span>Uploading...</span> : null}
       </button>
+      <span role="status" className="visually-hidden">
+        {attach.uploading ? 'Uploading image...' : ''}
+      </span>
     </>
   );
 }

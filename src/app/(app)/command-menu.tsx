@@ -220,7 +220,10 @@ export function CommandMenu({ orgs, activeOrg, activeProject, isAdmin, composeHa
   }, [activeOrg, activeProject, compose, go, isAdmin, orgs, projects]);
 
   const visible = useMemo(() => {
-    const pool = composeOnly ? commands.filter((command) => command.id.startsWith('compose')) : commands;
+    // With no active project the generic entry only reopens this chooser.
+    const pool = composeOnly
+      ? commands.filter((command) => command.id.startsWith('compose') && (activeProject || command.id !== 'compose'))
+      : commands;
     const filtered = pool.filter((command) => matches(command, query.trim()));
     // A free-text search of the issues, offered whenever there is text -- after
     // the commands that match, so Enter still runs the command being typed.

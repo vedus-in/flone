@@ -204,8 +204,8 @@ export default async function IssuesPage({
         </nav>
       </PageToolbar>
 
-      {chips.length > 0 ? (
-        <div className="flex flex-wrap items-center gap-1.5 px-2.5 pb-2">
+      {hasActiveFilter(filters) ? (
+        <div className="relative flex flex-wrap items-center gap-1.5 px-2.5 pb-2">
           {chips.map((chip) => (
             <span
               key={chip.field}

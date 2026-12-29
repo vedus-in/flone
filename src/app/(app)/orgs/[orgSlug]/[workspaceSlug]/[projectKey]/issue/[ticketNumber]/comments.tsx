@@ -488,7 +488,7 @@ export function CommentThread({
   members,
   currentUserName,
 }: CommentThreadProps) {
-  const [state, action] = useActionState(createComment, null);
+  const [state, action, isPending] = useActionState(createComment, null);
   const bodyRef = useRef<HTMLTextAreaElement>(null);
   const formRef = useRef<HTMLFormElement>(null);
 
@@ -578,7 +578,8 @@ export function CommentThread({
           onKeyDown={(event) => {
             if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
               event.preventDefault();
-              if (!attach.uploading) formRef.current?.requestSubmit();
+              // `requestSubmit` ignores the disabled button, and React queues repeats.
+              if (!attach.uploading && !isPending) formRef.current?.requestSubmit();
             }
           }}
           {...attach.textareaProps}

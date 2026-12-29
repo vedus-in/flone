@@ -10,14 +10,17 @@ import { createSavedView } from '../actions';
  *
  * The view stores the query string it was saved from, so replaying it is a plain
  * link and there is no second filter language to keep in sync.
+ *
+ * Below `lg` the panel spans the caller's positioned row instead of hanging off
+ * the summary, which can sit far enough right to push Save off the screen.
  */
 export function SaveViewForm({ projectId, query }: { projectId: string; query: string }) {
   return (
-    <details className="group relative w-fit">
+    <details className="group w-fit lg:relative">
       <summary className="h-6 w-fit cursor-pointer list-none rounded-md px-2 text-xs leading-6 text-tertiary transition-colors hover:bg-secondary hover:text-primary">
         Save as view
       </summary>
-      <div className="absolute start-0 top-7 z-30 w-max rounded-lg border border-secondary_alt bg-elevated p-2 shadow-lg">
+      <div className="absolute inset-x-2.5 z-30 mt-1 rounded-lg border border-secondary_alt bg-elevated p-2 shadow-lg lg:inset-x-auto lg:start-0 lg:top-7 lg:mt-0 lg:w-max">
         <ActionForm
           action={createSavedView}
           className="flex flex-wrap items-center gap-2"

@@ -15,7 +15,8 @@ export function ComposeInState({ stateId, stateName }: { stateId: string; stateN
       }}
       aria-label={`New issue in ${stateName}`}
       title={`New issue in ${stateName}`}
-      className="grid size-6 place-items-center rounded-md text-tertiary transition-colors hover:bg-quaternary hover:text-primary"
+      // On touch the hit area grows to 44px, so a near miss does not fold the group.
+      className="relative grid size-6 place-items-center rounded-md text-tertiary transition-colors hover:bg-quaternary hover:text-primary pointer-coarse:before:absolute pointer-coarse:before:-inset-2.5 pointer-coarse:before:content-['']"
     >
       <IconPlus className="size-3.5" />
     </button>
