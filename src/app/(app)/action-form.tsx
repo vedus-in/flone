@@ -85,7 +85,9 @@ export function ActionForm({
   const dismiss = useContext(DismissContext);
   const formRef = useRef<HTMLFormElement>(null);
   const errorRef = useRef<HTMLDivElement>(null);
-  const submitted = useRef<Array<[string, string]> | null>(null);
+  const submitted = useRef<Array<[string, string]>>([]);
+  /** Typed since the last autosave went out, so newer than what it sent. */
+  const drafts = useRef(new Map<string, string>());
   const debounce = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   /**
@@ -95,7 +97,8 @@ export function ActionForm({
    * passed through untouched, so they cannot be made controlled from inside this
    * component. Instead: snapshot what was actually submitted, and put it back if
    * the action came back not-ok. The restore runs in an effect, after the commit
-   * that performed React's reset, so it lands last.
+   * that performed React's reset, so it lands last. An autosaving form also gets
+   * back whatever was typed while the save was in flight, however it ended.
    */
   const submitAction = (formData: FormData) => {
     const snapshot: Array<[string, string]> = [];
@@ -103,15 +106,15 @@ export function ActionForm({
       if (typeof value === 'string') snapshot.push([key, value]);
     });
     submitted.current = snapshot;
+    drafts.current.clear();
     return formAction(formData);
   };
 
   useEffect(() => {
-    if (!state || state.ok) return;
     const form = formRef.current;
-    const snapshot = submitted.current;
-    if (!form || !snapshot) return;
-    for (const [name, value] of snapshot) {
+    if (!state || !form) return;
+    const snapshot = state.ok ? [] : submitted.current;
+    for (const [name, value] of [...snapshot, ...drafts.current]) {
       const field = form.elements.namedItem(name);
       if (
         (field instanceof HTMLInputElement && field.type !== 'hidden') ||
@@ -122,7 +125,7 @@ export function ActionForm({
       }
     }
     // Not when autosaving: there the reset is right, a refused switch goes back.
-    if (autosave) return;
+    if (state.ok || autosave) return;
     for (const field of form.elements) {
       if (field instanceof HTMLInputElement && (field.type === 'checkbox' || field.type === 'radio')) {
         field.checked = snapshot.some(([name, value]) => name === field.name && value === field.value);
@@ -165,6 +168,7 @@ export function ActionForm({
     const typed =
       target instanceof HTMLTextAreaElement ||
       (target instanceof HTMLInputElement && TYPED.has(target.type));
+    if (typed) drafts.current.set(target.name, target.value);
 
     if (debounce.current) clearTimeout(debounce.current);
     debounce.current = setTimeout(
