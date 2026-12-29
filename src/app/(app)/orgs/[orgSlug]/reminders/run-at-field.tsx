@@ -382,6 +382,9 @@ export function RunAtField({
           onChange={setDate}
           granularity="day"
           minValue={today(getLocalTimeZone())}
+          // The native check stops the submit without showing why. The action
+          // refuses a past time too, and says so.
+          validationBehavior="aria"
           className="shrink-0"
         >
           <DateInput className="flex items-center">
