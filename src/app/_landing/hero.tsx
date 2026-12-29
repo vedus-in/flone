@@ -84,6 +84,7 @@ export function Film({ children }: { children: ReactNode }) {
         onPlaying={() => setPhase('playing')}
         onEnded={() => setPhase('ended')}
       />
+      <div aria-hidden="true" className="lp-grain -z-10" />
       <div aria-hidden="true" className="absolute inset-x-0 top-0 -z-10 h-44 bg-linear-to-b from-black/80 to-transparent" />
       <div aria-hidden="true" className="lp-scrim -z-10 h-[62%]" />
 

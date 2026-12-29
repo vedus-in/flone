@@ -70,7 +70,7 @@ const MCP_CLIENTS = ['Claude Code', 'Claude', 'Cursor', 'Codex', 'Copilot', 'Win
 const REST: Array<[name: string, what: string, tool: string]> = [
   ['Documents', 'Specs and runbooks beside the work, nested, with a public link when you want one', 'create_document'],
   ['Saved views', 'Filter the issue list once, name it, and share it with the project', 'create_view'],
-  ['Daily Challenges', 'A private board for today, picked from every project you are in', 'add_challenge'],
+  ['Daily Challenges', 'A private board for today, picked from any project in your organization', 'add_challenge'],
   ['Recurring issues', 'Daily, weekday, weekly or monthly, already assigned when they appear', 'create_recurring_ticket'],
   ['Reminders', 'An email to you or your teammates, once, daily or weekly', 'create_reminder'],
   ['Sub-issues', 'Break an issue down and keep the pieces attached to it', 'update_ticket'],
@@ -265,12 +265,7 @@ export default async function LandingPage() {
         <Section
           id="agents"
           title="Ask for the work, not for the clicks."
-          aside={
-            <>
-              Six requests, and every call an agent made to Flone to carry them out. These are real calls, timed
-              against a production build. The agent’s own thinking time is left out.
-            </>
-          }
+          aside="Six requests, and the calls to Flone that carry them out. Every one was run and timed on a production build, leaving out the time an agent spends thinking."
         >
           <InView>
             <Sessions sessions={sessions} />
@@ -415,6 +410,7 @@ export default async function LandingPage() {
         <section className="relative isolate mt-28 flex min-h-[max(80svh,36rem)] flex-col justify-end overflow-hidden lg:mt-44 lg:min-h-[max(100svh,42rem)]">
           <div className="absolute inset-0 -z-10">
             <img src={closing.src} alt="" loading="lazy" decoding="async" className="lp-shot object-[80%_40%]" />
+            <div className="lp-grain" />
             <div className="absolute inset-x-0 top-0 h-1/3 bg-linear-to-b from-black to-transparent" />
             <div className="lp-scrim h-[70%]" />
           </div>

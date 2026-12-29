@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Records the agent sessions the landing page shows.
+ * Runs the agent sessions the landing page shows, and times them.
  *
  *   FLONE_URL=http://localhost:3000 FLONE_ADMIN_TOKEN=... FLONE_MEMBER_TOKEN=... \
  *     node scripts/landing-trace.mjs > src/app/_landing/sessions.json

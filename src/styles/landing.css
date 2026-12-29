@@ -271,6 +271,16 @@ html:has([data-landing]) body {
         }
     }
 
+    /* Film grain, a level or two of light either way. Without it the dark skies
+       show the steps an 8-bit picture makes them of. */
+    .lp-grain {
+        position: absolute;
+        inset: 0;
+        pointer-events: none;
+        background-image: url('../app/_landing/grain.png');
+        background-size: 128px;
+    }
+
     .lp-scrim {
         position: absolute;
         inset-inline: 0;
