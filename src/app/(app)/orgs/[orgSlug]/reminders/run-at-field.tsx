@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState, type KeyboardEvent, type RefObject } from 'react';
+import { useEffect, useId, useRef, useState, type KeyboardEvent, type RefObject } from 'react';
 import {
   Button,
   Calendar,
@@ -28,7 +28,9 @@ import {
 import {
   CalendarDateTime,
   getLocalTimeZone,
+  parseAbsoluteToLocal,
   toCalendarDate,
+  toCalendarDateTime,
   today,
   type CalendarDate,
 } from '@internationalized/date';
@@ -87,6 +89,15 @@ function defaultValue(): CalendarDateTime {
   return new CalendarDateTime(tomorrow.year, tomorrow.month, tomorrow.day, 9, 0);
 }
 
+/**
+ * The given instant on the browser's own clock. One that has passed since the
+ * page loaded is shown as it is: the action refuses it, where a default put in
+ * its place would be saved as a time nobody picked.
+ */
+function startingValue(initial: string | undefined): CalendarDateTime {
+  return initial ? toCalendarDateTime(parseAbsoluteToLocal(initial)) : defaultValue();
+}
+
 const pad = (value: number) => String(value).padStart(2, '0');
 
 /** Empty until the mount effect below has run; the action reads this. */
@@ -109,7 +120,7 @@ function serialize(value: CalendarDateTime | null): string {
  * cannot disagree.
  */
 const FIELD =
-  'flex min-h-9 items-center gap-1 rounded-lg border border-primary bg-primary px-3 py-2 text-sm text-primary shadow-xs transition-colors hover:bg-primary_hover focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-focus-ring';
+  'flex h-8 items-center gap-1 rounded-md border border-primary bg-secondary_subtle ps-2.5 pe-1 text-sm text-primary transition-colors focus-within:outline-2 focus-within:outline-offset-1 focus-within:outline-focus-ring';
 
 /**
  * Borderless: the field's own border is around all of it. `caret-transparent`
@@ -138,7 +149,7 @@ const NAV_BUTTON =
 
 /** Shared by the calendar and the clock, so the two menus cannot drift apart. */
 const POPOVER =
-  'rounded-xl bg-primary p-3 shadow-lg ring-1 ring-secondary entering:animate-in entering:fade-in exiting:animate-out exiting:fade-out';
+  'rounded-lg border border-secondary_alt bg-elevated p-3 shadow-lg entering:animate-in entering:fade-in exiting:animate-out exiting:fade-out';
 
 const OPTION =
   'cursor-default rounded-md px-3 py-1.5 text-center text-sm tabular-nums text-secondary transition-colors data-[hovered]:bg-secondary data-[selected]:bg-brand-solid data-[selected]:font-medium data-[selected]:text-white data-[focus-visible]:outline-2 data-[focus-visible]:outline-offset-1 data-[focus-visible]:outline-focus-ring';
@@ -314,7 +325,16 @@ function TimeColumn({
 
 /* -------------------------------------------------------------------------- */
 
-export function RunAtField() {
+export function RunAtField({
+  label = 'First send',
+  initial,
+}: {
+  label?: string;
+  /** An ISO instant to open on instead of 09:00 tomorrow. */
+  initial?: string;
+}) {
+  const labelId = useId();
+  const [openedOn] = useState(initial);
   const [value, setValue] = useState<CalendarDateTime | null>(null);
   const [calendarOpen, setCalendarOpen] = useState(false);
   const hourRef = useRef<HTMLInputElement>(null);
@@ -326,8 +346,8 @@ export function RunAtField() {
    * different date from the browser it is hydrating into.
    */
   useEffect(() => {
-    setValue((current) => current ?? defaultValue());
-  }, []);
+    setValue((current) => current ?? startingValue(openedOn));
+  }, [openedOn]);
 
   /** Before the effect lands there is no value; show the default's time, not 00:00. */
   const shown = value ?? defaultValue();
@@ -352,17 +372,20 @@ export function RunAtField() {
        * clock button opened the CALENDAR. The two menus are siblings now, and
        * the caption names the group instead of a single control.
        */}
-      <span id="run-at-label" className="text-sm font-medium text-secondary">
-        First send
+      <span id={labelId} className="text-sm font-medium text-secondary">
+        {label}
       </span>
 
-      <div role="group" aria-labelledby="run-at-label" className={FIELD}>
+      <div role="group" aria-labelledby={labelId} className={FIELD}>
         <DateField
           aria-label="Date"
           value={value ? toCalendarDate(value) : null}
           onChange={setDate}
           granularity="day"
           minValue={today(getLocalTimeZone())}
+          // The native check stops the submit without showing why. The action
+          // refuses a past time too, and says so.
+          validationBehavior="aria"
           className="shrink-0"
         >
           <DateInput className="flex items-center">
@@ -469,17 +492,17 @@ export function RunAtField() {
       </div>
 
       <span className="text-xs text-tertiary">
-        24-hour clock. Type, use the arrow keys, or pick from the menus.
+        Your local time, on a 24-hour clock.
       </span>
 
       {/*
        * What the Server Action actually reads.
        *
-       * Written to `defaultValue` (the ATTRIBUTE) rather than `value`, for the
-       * same reason as `TzOffsetField`: React 19 resets the form once the action
-       * settles, and a reset restores each control to its attribute. An inline
-       * ref callback re-runs on every render, so the attribute tracks the state
-       * above and survives that reset -- a rejected submit keeps the time.
+       * Written to `defaultValue` (the ATTRIBUTE) rather than `value`: React 19
+       * resets the form once the action settles, and a reset restores each
+       * control to its attribute. An inline ref callback re-runs on every render,
+       * so the attribute tracks the state above and survives that reset -- a
+       * rejected submit keeps the time.
        */}
       <input
         type="hidden"
@@ -489,6 +512,24 @@ export function RunAtField() {
           if (node) node.defaultValue = serialize(value);
         }}
       />
+      {/*
+       * `runAt` is a wall clock with no zone, so the browser's UTC offset goes
+       * with it. The offset ON THAT DATE, not today's: across a clock change the
+       * two differ, and 09:00 would be stored as 10:00. Rendered as 0, which the
+       * schema also falls back to.
+       */}
+      <input
+        type="hidden"
+        name="tzOffsetMinutes"
+        defaultValue="0"
+        ref={(node) => {
+          if (node && value) {
+            node.defaultValue = String(value.toDate(getLocalTimeZone()).getTimezoneOffset());
+          }
+        }}
+      />
+      {/* What the field opened on, so the action can tell an untouched one. */}
+      {openedOn ? <input type="hidden" name="openedOn" value={openedOn} /> : null}
     </div>
   );
 }

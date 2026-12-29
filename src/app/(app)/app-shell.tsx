@@ -26,7 +26,7 @@
  */
 
 import { useEffect, useMemo, useState, useTransition, type ReactNode } from 'react';
-import Link from 'next/link';
+import Link, { useLinkStatus } from 'next/link';
 import { usePathname } from 'next/navigation';
 import { Button as AriaButton } from 'react-aria-components';
 
@@ -39,12 +39,12 @@ import {
   IconCompose,
   IconCycle,
   IconDocument,
+  IconFlag,
   IconHome,
   IconIssues,
   IconPlus,
   IconRepeat,
   IconSearch,
-  IconTarget,
   IconViews,
   IconWorkspaces,
 } from '@/components/icons';
@@ -126,7 +126,7 @@ function initials(name: string): string {
 }
 
 const ROW =
-  'flex h-7 items-center gap-2 rounded-md pe-2 text-sm font-medium no-underline transition-colors outline-focus-ring focus-visible:outline-2 focus-visible:-outline-offset-2';
+  'flex h-7 items-center gap-2 rounded-md pe-2 text-sm font-medium no-underline transition-colors outline-focus-ring focus-visible:outline-2 focus-visible:-outline-offset-2 max-lg:h-9';
 const ROW_IDLE = 'text-tertiary hover:bg-secondary hover:text-primary';
 const ROW_ACTIVE = 'bg-quaternary text-primary';
 
@@ -198,7 +198,25 @@ function NavRow({
     >
       {Icon ? <Icon className="size-4" /> : null}
       <span className="min-w-0 truncate">{children}</span>
+      <PendingDot />
     </Link>
+  );
+}
+
+/**
+ * Says the click landed while the next page is on its way. Delayed, so a fast
+ * navigation never flashes it.
+ */
+function PendingDot() {
+  const { pending } = useLinkStatus();
+  return (
+    <span
+      aria-hidden="true"
+      className={cx(
+        'ms-auto size-1.5 shrink-0 rounded-full bg-brand-solid opacity-0 transition-opacity',
+        pending && 'animate-pulse opacity-100 delay-150',
+      )}
+    />
   );
 }
 
@@ -218,7 +236,7 @@ function SectionAction({
       onClick={onNavigate}
       aria-label={label}
       title={label}
-      className="grid size-6 shrink-0 place-items-center rounded-md text-tertiary transition-colors hover:bg-secondary hover:text-primary"
+      className="grid size-6 shrink-0 place-items-center rounded-md text-tertiary transition-colors outline-focus-ring hover:bg-secondary hover:text-primary focus-visible:outline-2"
     >
       <IconPlus className="size-3.5" />
     </Link>
@@ -264,7 +282,11 @@ export function AppShell({ orgs, userEmail, userName, isAdmin, children }: AppSh
 
   // Projects start collapsed and open as you visit them; workspace sections
   // start open. Two sets, because the defaults are opposite.
-  const [expanded, setExpanded] = useState<Set<string>>(new Set());
+  // Seeded with the project the first page is in, so its tree is there from the
+  // first paint instead of unfolding once the effect below has run.
+  const [expanded, setExpanded] = useState<Set<string>>(
+    () => new Set(activeProject ? [activeProject.id] : []),
+  );
   const [collapsedWorkspaces, setCollapsedWorkspaces] = useState<Set<string>>(new Set());
 
   // Auto-open the project you are inside, and its workspace, without
@@ -312,10 +334,11 @@ export function AppShell({ orgs, userEmail, userName, isAdmin, children }: AppSh
    * workspaces; a project has no equivalent left, so give the workspace row a
    * "Move project here" menu if one is wanted.
    *
-   * Gated on ADMIN so a member is not shown an affordance the action will
-   * refuse. The server re-proves it; this only hides the handle.
+   * Gated on ADMIN, like the links that create a workspace or a project, so a
+   * member is not shown an affordance the action will refuse. The server
+   * re-proves it; this only hides the handle.
    */
-  const canArrange = activeOrg?.role === 'OWNER' || activeOrg?.role === 'ADMIN';
+  const canManage = activeOrg?.role === 'OWNER' || activeOrg?.role === 'ADMIN';
   const [dragging, setDragging] = useState<{ kind: 'project' | 'workspace'; id: string } | null>(
     null,
   );
@@ -484,7 +507,7 @@ export function AppShell({ orgs, userEmail, userName, isAdmin, children }: AppSh
           }}
           aria-label="Search"
           title="Search (⌘K)"
-          className="grid size-7 shrink-0 place-items-center rounded-md text-tertiary transition-colors hover:bg-secondary hover:text-primary"
+          className="grid size-7 shrink-0 place-items-center rounded-md text-tertiary transition-colors outline-focus-ring hover:bg-secondary hover:text-primary focus-visible:outline-2"
         >
           <IconSearch className="size-[15px]" />
         </button>
@@ -494,7 +517,7 @@ export function AppShell({ orgs, userEmail, userName, isAdmin, children }: AppSh
             onClick={compose}
             aria-label="New issue"
             title="New issue (C)"
-            className="grid size-7 shrink-0 place-items-center rounded-full border border-secondary_alt bg-tertiary text-secondary transition-colors hover:bg-quaternary hover:text-primary"
+            className="grid size-7 shrink-0 place-items-center rounded-full border border-secondary_alt bg-tertiary text-secondary transition-colors outline-focus-ring hover:bg-quaternary hover:text-primary focus-visible:outline-2"
           >
             <IconCompose className="size-[15px]" />
           </button>
@@ -523,7 +546,7 @@ export function AppShell({ orgs, userEmail, userName, isAdmin, children }: AppSh
                   href={activeOrg.challengesHref}
                   active={pathname === activeOrg.challengesHref}
                   onNavigate={closeDrawer}
-                  icon={IconTarget}
+                  icon={IconFlag}
                 >
                   Daily Challenges
                 </NavRow>
@@ -592,7 +615,7 @@ export function AppShell({ orgs, userEmail, userName, isAdmin, children }: AppSh
                   )}
                 >
                   <div
-                    draggable={canArrange}
+                    draggable={canManage}
                     onDragStart={(event) => {
                       // Firefox will not start a drag with an empty payload.
                       event.dataTransfer.setData('text/plain', workspace.name);
@@ -603,7 +626,7 @@ export function AppShell({ orgs, userEmail, userName, isAdmin, children }: AppSh
                       setDragging(null);
                       setDropTarget(null);
                     }}
-                    title={canArrange ? 'Drag onto another workspace to reorder' : undefined}
+                    title={canManage ? 'Drag onto another workspace to reorder' : undefined}
                     className={cx(
                       dragging?.kind === 'workspace' && dragging.id === workspace.id && 'opacity-50',
                     )}
@@ -613,18 +636,20 @@ export function AppShell({ orgs, userEmail, userName, isAdmin, children }: AppSh
                       open={wsOpen}
                       onToggle={() => toggleIn(setCollapsedWorkspaces, workspace.id)}
                       action={
-                        <SectionAction
-                          href={workspace.newProjectHref}
-                          label={`New project in ${workspace.name}`}
-                          onNavigate={closeDrawer}
-                        />
+                        canManage ? (
+                          <SectionAction
+                            href={workspace.newProjectHref}
+                            label={`New project in ${workspace.name}`}
+                            onNavigate={closeDrawer}
+                          />
+                        ) : null
                       }
                     />
                   </div>
 
                   {wsOpen ? (
                     <ul className="flex flex-col gap-px">
-                      {workspace.projects.length === 0 ? (
+                      {canManage && workspace.projects.length === 0 ? (
                         <li>
                           <NavRow
                             href={workspace.newProjectHref}
@@ -644,7 +669,7 @@ export function AppShell({ orgs, userEmail, userName, isAdmin, children }: AppSh
                           open={expanded.has(project.id)}
                           onToggle={() => toggleIn(setExpanded, project.id)}
                           onNavigate={closeDrawer}
-                          draggable={canArrange}
+                          draggable={canManage}
                           dimmed={dragging?.kind === 'project' && dragging.id === project.id}
                           onDragStart={() => setDragging({ kind: 'project', id: project.id })}
                           onDragEnd={() => {
@@ -659,18 +684,20 @@ export function AppShell({ orgs, userEmail, userName, isAdmin, children }: AppSh
               );
             })}
 
-            <ul className="flex flex-col gap-px">
-              <li>
-                <NavRow
-                  href={activeOrg.newWorkspaceHref}
-                  active={false}
-                  onNavigate={closeDrawer}
-                  icon={IconPlus}
-                >
-                  New workspace
-                </NavRow>
-              </li>
-            </ul>
+            {canManage ? (
+              <ul className="flex flex-col gap-px">
+                <li>
+                  <NavRow
+                    href={activeOrg.newWorkspaceHref}
+                    active={false}
+                    onNavigate={closeDrawer}
+                    icon={IconPlus}
+                  >
+                    New workspace
+                  </NavRow>
+                </li>
+              </ul>
+            ) : null}
           </>
         ) : null}
       </nav>

@@ -42,7 +42,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
       role: org.role,
       href: orgHref,
       settingsHref: `${orgHref}/settings`,
-      newWorkspaceHref: `${orgHref}#new-workspace`,
+      newWorkspaceHref: `${orgHref}?dialog=new-workspace`,
       challengesHref: `${orgHref}/challenges`,
       remindersHref: `${orgHref}/reminders`,
       projectCount: org.workspaces.reduce((total, w) => total + w.projects.length, 0),
@@ -54,7 +54,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
           slug: workspace.slug,
           href: workspaceHref,
           settingsHref: `${workspaceHref}/settings`,
-          newProjectHref: `${workspaceHref}#new-project`,
+          newProjectHref: `${workspaceHref}?dialog=new-project`,
           projects: workspace.projects.map((project) => {
             const projectHref = `${workspaceHref}/${encodeURIComponent(project.key)}`;
             return {

@@ -6,7 +6,7 @@ import { columnForStateType } from '@/lib/challenges';
 import { prisma } from '@/lib/db';
 import { formatDay } from '@/lib/issues';
 import { ISSUE_TABS, TAB_LABEL, TAB_STATE_TYPES, type IssueTab } from '@/lib/model';
-import { IconTarget } from '@/components/icons';
+import { IconFlag } from '@/components/icons';
 import { PageBar } from '@/components/page-bar';
 import { PriorityIcon } from '@/components/issue-row';
 
@@ -162,7 +162,7 @@ export default async function ChallengesPage({
       dueDateLabel: ticket.dueDate ? formatDay(ticket.dueDate) : null,
       overdue: ticket.dueDate ? ticket.dueDate < startOfToday : false,
     };
-    // The Completed column is a gesture, not a resting place: nothing is ever
+    // The Clear column is a gesture, not a resting place: nothing is ever
     // read into it, because a pick that reaches it has already been deleted.
     board[columnForStateType(ticket.state.type)].push(card);
   }
@@ -225,14 +225,13 @@ export default async function ChallengesPage({
   return (
     <>
       <PageBar
-        crumbs={[{ label: 'Daily Challenges', icon: <IconTarget className="size-3.5 text-tertiary" /> }]}
+        crumbs={[{ label: 'Daily Challenges', icon: <IconFlag className="size-3.5 text-tertiary" /> }]}
         actions={<BoardProjectFilter projects={projects} />}
       />
       <div className="flex flex-col gap-6 px-4.5 py-4">
         <p className="max-w-prose text-xs text-pretty text-tertiary">
           Issues you have picked to work on today, from any project in this organization. Moving a
-          card changes the issue&apos;s real status everywhere; the Completed column only clears it
-          from here.
+          card changes the issue&apos;s real status everywhere. Clear only takes it off this board.
         </p>
 
         <ChallengeBoard data={board} />
@@ -283,11 +282,11 @@ export default async function ChallengesPage({
                   >
                     {/* The list is sorted by priority, so it has to be visible --
                         otherwise the order looks arbitrary. */}
-                    <PriorityIcon priority={ticket.priority} className="size-3.5 shrink-0" />
+                    <PriorityIcon priority={ticket.priority} className="shrink-0" />
                     <span className="min-w-0 flex-1">
                       <Link
                         href={ticketPath(ctx.org, project, ticket.number)}
-                        className="truncate font-medium text-primary no-underline hover:underline"
+                        className="block truncate rounded-sm font-medium text-primary no-underline outline-focus-ring hover:underline focus-visible:outline-2"
                       >
                         {ticket.title}
                       </Link>

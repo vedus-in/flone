@@ -1,6 +1,14 @@
 'use client';
 
-import { useActionState, useEffect, useRef, type ChangeEvent, type ReactNode } from 'react';
+import {
+  useActionState,
+  useContext,
+  useEffect,
+  useRef,
+  type ChangeEvent,
+  type ReactNode,
+} from 'react';
+import { DismissContext } from '@/components/dismiss-context';
 import type { ActionResult } from '@/lib/result';
 
 /**
@@ -40,6 +48,8 @@ type Props = {
   className?: string;
   /** Clear the fields and refocus the first one when the action returns `ok`. */
   resetOnSuccess?: boolean;
+  /** Close the dialog or menu this form sits in when the action returns `ok`. */
+  dismissOnSuccess?: boolean;
   /**
    * Submit on change instead of on a button: typing is debounced, picking from
    * a select or flipping a switch is immediate. The form's own constraints are
@@ -63,6 +73,7 @@ export function ActionForm({
   children,
   className,
   resetOnSuccess = false,
+  dismissOnSuccess = false,
   autosave = false,
   saveHint,
   'aria-label': ariaLabel,
@@ -71,8 +82,12 @@ export function ActionForm({
     action,
     null,
   );
+  const dismiss = useContext(DismissContext);
   const formRef = useRef<HTMLFormElement>(null);
-  const submitted = useRef<Array<[string, string]> | null>(null);
+  const errorRef = useRef<HTMLDivElement>(null);
+  const submitted = useRef<Array<[string, string]>>([]);
+  /** Typed since the last autosave went out, so newer than what it sent. */
+  const drafts = useRef(new Map<string, string>());
   const debounce = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   /**
@@ -82,7 +97,8 @@ export function ActionForm({
    * passed through untouched, so they cannot be made controlled from inside this
    * component. Instead: snapshot what was actually submitted, and put it back if
    * the action came back not-ok. The restore runs in an effect, after the commit
-   * that performed React's reset, so it lands last.
+   * that performed React's reset, so it lands last. An autosaving form also gets
+   * back whatever was typed while the save was in flight, however it ended.
    */
   const submitAction = (formData: FormData) => {
     const snapshot: Array<[string, string]> = [];
@@ -90,15 +106,15 @@ export function ActionForm({
       if (typeof value === 'string') snapshot.push([key, value]);
     });
     submitted.current = snapshot;
+    drafts.current.clear();
     return formAction(formData);
   };
 
   useEffect(() => {
-    if (!state || state.ok) return;
     const form = formRef.current;
-    const snapshot = submitted.current;
-    if (!form || !snapshot) return;
-    for (const [name, value] of snapshot) {
+    if (!state || !form) return;
+    const snapshot = state.ok ? [] : submitted.current;
+    for (const [name, value] of [...snapshot, ...drafts.current]) {
       const field = form.elements.namedItem(name);
       if (
         (field instanceof HTMLInputElement && field.type !== 'hidden') ||
@@ -108,18 +124,35 @@ export function ActionForm({
         field.value = value;
       }
     }
-  }, [state]);
+    // Not when autosaving: there the reset is right, a refused switch goes back.
+    if (state.ok || autosave) return;
+    for (const field of form.elements) {
+      if (field instanceof HTMLInputElement && (field.type === 'checkbox' || field.type === 'radio')) {
+        field.checked = snapshot.some(([name, value]) => name === field.name && value === field.value);
+      }
+    }
+  }, [state, autosave]);
 
   useEffect(() => {
     if (!resetOnSuccess || !state || !state.ok) return;
     const form = formRef.current;
     if (!form) return;
     form.reset();
+    if (dismissOnSuccess) return;
     const first = form.querySelector<HTMLElement>(
       'input:not([type="hidden"]):not([disabled]), textarea:not([disabled])',
     );
     first?.focus();
-  }, [state, resetOnSuccess]);
+  }, [state, resetOnSuccess, dismissOnSuccess]);
+
+  // A tall form in a dialog can be submitted with its end out of view.
+  useEffect(() => {
+    if (state && !state.ok) errorRef.current?.scrollIntoView({ block: 'nearest' });
+  }, [state]);
+
+  useEffect(() => {
+    if (dismissOnSuccess && state?.ok) dismiss?.();
+  }, [state, dismissOnSuccess, dismiss]);
 
   /**
    * One `change` listener on the form rather than a handler per control: the
@@ -135,6 +168,7 @@ export function ActionForm({
     const typed =
       target instanceof HTMLTextAreaElement ||
       (target instanceof HTMLInputElement && TYPED.has(target.type));
+    if (typed) drafts.current.set(target.name, target.value);
 
     if (debounce.current) clearTimeout(debounce.current);
     debounce.current = setTimeout(
@@ -151,8 +185,11 @@ export function ActionForm({
     if (debounce.current) clearTimeout(debounce.current);
   }, []);
 
+  // An action that rejects one field usually repeats its message as the summary.
   const fieldErrors =
-    state && !state.ok && state.fieldErrors ? Object.entries(state.fieldErrors) : [];
+    state && !state.ok && state.fieldErrors
+      ? Object.entries(state.fieldErrors).filter(([, message]) => message !== state.error)
+      : [];
 
   return (
     <form
@@ -179,7 +216,7 @@ export function ActionForm({
       ) : null}
 
       {state && !state.ok ? (
-        <div className="flex flex-col gap-1.5">
+        <div ref={errorRef} className="flex scroll-mb-20 flex-col gap-1.5">
           <p
             role="alert"
             className="rounded-lg bg-error-primary px-3 py-2 text-sm text-error-primary"
@@ -198,7 +235,7 @@ export function ActionForm({
         </div>
       ) : null}
 
-      {state && state.ok && state.message && !autosave ? (
+      {state && state.ok && state.message && !autosave && !dismissOnSuccess ? (
         <p
           role="status"
           className="rounded-lg bg-success-primary px-3 py-2 text-sm text-success-primary"

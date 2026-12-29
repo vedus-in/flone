@@ -73,7 +73,7 @@ function Card({ card, overlay = false }: { card: ChallengeCard; overlay?: boolea
         overlay ? 'rotate-[1.5deg] border-primary shadow-xl' : 'border-secondary shadow-xs hover:border-primary',
       )}
     >
-      <div className="flex items-start gap-1">
+      <div className="flex items-start gap-1 pe-6">
         <Link
           href={card.href}
           // Same guard as the project board: keep the title clickable by holding
@@ -166,7 +166,7 @@ export function ChallengeBoard({ data }: { data: ChallengeBoardData }) {
           const ticketId = String(meta.event.active.id);
           const column = meta.overContainer;
 
-          // Dropping into Completed removes the pick, so the card must not sit
+          // Dropping into Clear removes the pick, so the card must not sit
           // in that column even for the moment before revalidation lands --
           // "it disappears" is the whole contract of the column.
           const board = column === 'completed' ? { ...next, completed: [] } : next;
@@ -206,8 +206,8 @@ export function ChallengeBoard({ data }: { data: ChallengeBoardData }) {
                 key={column.id}
                 value={column.id}
                 className={cx(
-                  'flex w-full flex-col rounded-lg bg-sunken md:w-[336px] md:shrink-0',
-                  clearing && 'border border-dashed border-brand/40',
+                  'flex w-full flex-col rounded-lg border bg-sunken md:min-w-60 md:flex-1',
+                  clearing ? 'border-dashed border-brand/40' : 'border-transparent',
                 )}
               >
                 <header className="flex h-11 shrink-0 items-center gap-2 ps-3.5 pe-2">
@@ -229,7 +229,7 @@ export function ChallengeBoard({ data }: { data: ChallengeBoardData }) {
                     <KanbanItem key={card.id} value={card.id}>
                       <KanbanItemHandle className="no-native-drag group relative cursor-grab active:cursor-grabbing">
                         <Card card={card} />
-                        {/* Same effect as dropping into Completed, for anyone
+                        {/* Same effect as dropping into Clear, for anyone
                             not dragging: keyboard, touch, or a mouse in a
                             hurry. It writes no status either. */}
                         <button
@@ -238,7 +238,7 @@ export function ChallengeBoard({ data }: { data: ChallengeBoardData }) {
                           title="Remove from my challenges"
                           onPointerDown={(event) => event.stopPropagation()}
                           onClick={() => run(() => removeChallenge({ ticketId: card.id }))}
-                          className="absolute end-1.5 top-1.5 grid size-7 place-items-center rounded-md text-tertiary opacity-0 transition-[opacity,color,background-color] hover:bg-secondary hover:text-primary focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring group-hover:opacity-100"
+                          className="absolute end-1.5 top-1.5 grid size-7 place-items-center rounded-md text-tertiary transition-[opacity,color,background-color] hover:bg-secondary hover:text-primary focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring group-hover:opacity-100 [@media(hover:hover)]:not-focus-visible:not-group-hover:opacity-0"
                         >
                           <svg viewBox="0 0 16 16" fill="none" aria-hidden="true" className="size-3.5">
                             <path
@@ -269,7 +269,7 @@ export function ChallengeBoard({ data }: { data: ChallengeBoardData }) {
             const card = byId.get(String(value));
             if (!card) return null;
             return (
-              <div className="w-[320px]">
+              <div className="w-72">
                 <Card card={card} overlay />
               </div>
             );
@@ -279,8 +279,8 @@ export function ChallengeBoard({ data }: { data: ChallengeBoardData }) {
 
       {total === 0 ? (
         <p className="text-sm text-tertiary">
-          Nothing picked yet. Search below and add an issue to today&rsquo;s challenges &mdash; it
-          stays on its own project&rsquo;s board too.
+          Nothing picked yet. Add an issue from the list below. It stays on its own project&rsquo;s
+          board too.
         </p>
       ) : null}
     </div>

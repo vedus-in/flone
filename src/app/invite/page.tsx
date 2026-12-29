@@ -65,7 +65,7 @@ export default async function InvitePage({
         </Card.Header>
 
         <Card.Footer>
-          <ButtonLink href="/login" color="primary" className="w-full">
+          <ButtonLink href="/login" color="primary" className="h-10 w-full">
             Go to sign in
           </ButtonLink>
         </Card.Footer>
@@ -112,7 +112,7 @@ export default async function InvitePage({
         </Card.Content>
 
         <Card.Footer>
-          <ButtonLink href="/" color="secondary" className="w-full">
+          <ButtonLink href="/" color="secondary" className="h-10 w-full">
             Back to Flone
           </ButtonLink>
         </Card.Footer>

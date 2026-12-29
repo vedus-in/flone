@@ -96,7 +96,7 @@ export function RowBoardMenu({ ticketId, issueLabel, boardId, boards }: RowBoard
       <Menu.Trigger
         aria-label={`Board for ${issueLabel}`}
         title="Change board"
-        className="grid size-9 shrink-0 place-items-center rounded-md text-tertiary transition-colors hover:bg-secondary hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring data-[popup-open]:bg-secondary data-[popup-open]:text-primary md:size-7"
+        className="grid size-9 shrink-0 place-items-center rounded-md text-tertiary transition-colors hover:bg-quaternary hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring data-[popup-open]:bg-quaternary data-[popup-open]:text-primary md:size-7"
       >
         <Icon d={I_BOARD} className="size-3.5" />
       </Menu.Trigger>

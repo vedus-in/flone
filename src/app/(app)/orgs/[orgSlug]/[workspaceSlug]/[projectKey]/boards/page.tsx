@@ -6,8 +6,16 @@ import { prisma } from '@/lib/db';
 import { colorClass, isDone } from '@/lib/model';
 import { cx } from '@/lib/utils/cx';
 import { projectCrumb } from '@/components/crumbs';
+import { EmptyState } from '@/components/empty-state';
 import { IconBoard, IconPlus } from '@/components/icons';
 import { PAGE_BAR_ACTION, PageBar } from '@/components/page-bar';
+import {
+  DialogActions,
+  DialogTriggerButton,
+  DialogTriggerSolid,
+  PageDialog,
+} from '@/components/page-dialog';
+import { Field, Input, SubmitButton } from '@/components/ui';
 
 import { ActionForm } from '../../../../../action-form';
 import { createBoard } from '../actions';
@@ -19,6 +27,10 @@ import { createBoard } from '../actions';
  * Optional by design. An issue need not be on one, so this page is a place to
  * organize work rather than a gate every issue has to pass through.
  */
+
+/** One template for the header and every row, so the columns line up. */
+const ROW =
+  'grid grid-cols-[minmax(0,1fr)_3.5rem] items-center gap-3 sm:grid-cols-[minmax(0,1fr)_6rem_3.5rem] md:grid-cols-[minmax(0,1fr)_6rem_8rem_5rem_3.5rem]';
 
 type Params = { orgSlug: string; workspaceSlug: string; projectKey: string };
 
@@ -95,94 +107,124 @@ export default async function BoardsPage({ params }: { params: Promise<Params> }
       <PageBar
         crumbs={[projectCrumb(ctx.org, ctx.project), { label: 'Boards' }]}
         actions={
-          unfiled > 0 ? (
-            <Link href={`${issuesPath(ctx.org, ctx.project)}?tab=all`} className={PAGE_BAR_ACTION}>
-              {unfiled} {unfiled === 1 ? 'issue is' : 'issues are'} on no board
-            </Link>
+          canManage ? (
+            <DialogTriggerButton name="new-board" className={PAGE_BAR_ACTION}>
+              <IconPlus className="size-3.5" />
+              New board
+            </DialogTriggerButton>
           ) : null
         }
       />
 
       {boards.length === 0 ? (
-        <p className="px-4.5 py-10 text-center text-sm text-tertiary">
-          No boards yet. A board groups related issues — you do not need one to start working.
-        </p>
+        <EmptyState
+          icon={<IconBoard className="size-5" />}
+          title="No boards yet"
+          description={
+            canManage
+              ? 'A board groups related issues and shows them in columns. You can work without one.'
+              : 'A board groups related issues. Ask an owner or admin to create one.'
+          }
+        >
+          {canManage ? <DialogTriggerSolid name="new-board">New board</DialogTriggerSolid> : null}
+        </EmptyState>
       ) : (
-        <ul className="flex flex-col py-2">
-          {boards.map((board) => {
-            const total = board._count.tickets;
-            const done = doneByBoard.get(board.id) ?? 0;
-            return (
-              <li key={board.id} className="px-2">
-                <Link
-                  href={boardPath(ctx.org, ctx.project, board)}
-                  className="flex h-11 items-center gap-3 rounded-md px-2.5 text-sm no-underline transition-colors hover:bg-secondary"
-                >
-                  <IconBoard className={cx('size-4', colorClass(board.color).text)} />
+        <section aria-label="Boards">
+          <div
+            className={`${ROW} h-9 border-b border-tertiary px-4.5 text-xs text-tertiary`}
+            aria-hidden="true"
+          >
+            <span>Name</span>
+            <span className="max-sm:hidden">Status</span>
+            <span className="max-md:hidden">Lead</span>
+            <span className="max-md:hidden">Target</span>
+            <span className="text-end">Done</span>
+          </div>
 
-                  <span className="flex min-w-0 flex-1 items-baseline gap-2">
-                    <span className="truncate font-medium text-primary">{board.name}</span>
-                    {board.description ? (
-                      <span className="hidden truncate text-xs text-tertiary sm:block">
-                        {board.description}
+          <ul className="flex flex-col">
+            {boards.map((board) => {
+              const total = board._count.tickets;
+              const done = doneByBoard.get(board.id) ?? 0;
+              return (
+                <li key={board.id}>
+                  <Link
+                    href={boardPath(ctx.org, ctx.project, board)}
+                    className={`${ROW} h-11 px-4.5 text-sm no-underline transition-colors outline-focus-ring hover:bg-secondary focus-visible:outline-2 focus-visible:-outline-offset-2`}
+                  >
+                    <span className="flex min-w-0 items-center gap-2">
+                      <IconBoard className={cx('size-4 shrink-0', colorClass(board.color).text)} />
+                      <span className="min-w-0 truncate font-medium text-primary">
+                        {board.name}
                       </span>
-                    ) : null}
-                  </span>
+                      {board.description ? (
+                        <span className="min-w-0 shrink-[999] truncate text-xs text-tertiary max-sm:hidden">
+                          {board.description}
+                        </span>
+                      ) : null}
+                    </span>
 
-                  <span className={cx('hidden w-24 shrink-0 text-xs sm:block', STATUS_TONE[board.status])}>
-                    {STATUS_LABEL[board.status]}
-                  </span>
+                    <span className={cx('truncate text-xs max-sm:hidden', STATUS_TONE[board.status])}>
+                      {STATUS_LABEL[board.status]}
+                    </span>
 
-                  <span className="hidden w-28 shrink-0 truncate text-xs text-tertiary md:block">
-                    {board.lead?.name ?? ''}
-                  </span>
+                    <span className="truncate text-xs text-tertiary max-md:hidden">
+                      {board.lead?.name ?? ''}
+                    </span>
 
-                  <span className="hidden w-20 shrink-0 text-xs text-tertiary tabular-nums md:block">
-                    {board.targetDate ? DATE.format(board.targetDate) : ''}
-                  </span>
+                    <span className="text-xs text-tertiary tabular-nums max-md:hidden">
+                      {board.targetDate ? DATE.format(board.targetDate) : ''}
+                    </span>
 
-                  <span className="w-12 shrink-0 text-right text-xs text-tertiary tabular-nums">
-                    {done}/{total}
-                  </span>
-                </Link>
-              </li>
-            );
-          })}
-        </ul>
+                    <span className="text-end text-xs text-tertiary tabular-nums">
+                      {done}/{total}
+                    </span>
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+
+          {unfiled > 0 ? (
+            <p className="px-4.5 py-3 text-xs text-tertiary">
+              {unfiled} {unfiled === 1 ? 'issue is' : 'issues are'} on no board.{' '}
+              <Link
+                href={`${issuesPath(ctx.org, ctx.project)}?tab=all`}
+                className="text-secondary underline underline-offset-2 hover:text-primary"
+              >
+                See all issues
+              </Link>
+            </p>
+          ) : null}
+        </section>
       )}
 
       {canManage ? (
-        <details className="group w-fit px-4.5 pb-6" open={boards.length === 0}>
-          <summary className={cx(PAGE_BAR_ACTION, 'w-fit cursor-pointer list-none')}>
-            <IconPlus className="size-3.5" />
-            New board
-          </summary>
-          <div className="pt-2">
-            <ActionForm
-              action={createBoard}
-              className="flex flex-wrap items-center gap-2"
-              aria-label="New board"
-            >
-              <input type="hidden" name="orgSlug" value={ctx.org.slug} />
-              <input type="hidden" name="projectKey" value={ctx.project.key} />
-              <input
+        <PageDialog
+          name="new-board"
+          title="New board"
+          description="Its columns are the project's statuses."
+        >
+          <ActionForm action={createBoard} className="flex flex-col gap-5" aria-label="New board">
+            <input type="hidden" name="orgSlug" value={ctx.org.slug} />
+            <input type="hidden" name="projectKey" value={ctx.project.key} />
+            <Field htmlFor="board-name" label="Name">
+              <Input
+                id="board-name"
                 name="name"
                 required
                 maxLength={80}
                 autoComplete="off"
-                placeholder="Board name"
-                aria-label="Board name"
-                className="h-8 rounded-md border border-primary bg-secondary_subtle px-2.5 text-sm text-primary placeholder:text-placeholder focus:border-brand focus:outline-none"
+                autoFocus
+                placeholder="Website launch"
               />
-              <button
-                type="submit"
-                className="h-8 rounded-md bg-brand-solid px-3 text-sm font-medium text-white transition-colors hover:bg-brand-solid_hover"
-              >
-                Create
-              </button>
-            </ActionForm>
-          </div>
-        </details>
+            </Field>
+            <DialogActions>
+              <SubmitButton pendingLabel="Creating...">
+                Create board
+              </SubmitButton>
+            </DialogActions>
+          </ActionForm>
+        </PageDialog>
       ) : null}
     </>
   );

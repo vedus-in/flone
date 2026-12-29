@@ -15,11 +15,11 @@ import {
   MENU_DANGER_CLASS,
   MenuNote,
   NEW_ROW_CLASS,
+  ROW_INPUT_CLASS,
   RowMenu,
   SettingsRow,
   SettingsSelect,
   Switch,
-  initials,
 } from '@/components/settings-ui';
 import { atLeast, loadPage, requireProjectByKey } from '@/lib/authz';
 import { prisma } from '@/lib/db';
@@ -95,13 +95,9 @@ const NAV: SettingsNavItem[] = [
   { id: 'danger', label: 'Danger zone', tone: 'danger' },
 ];
 
-/** The compact text input the editable rows use. */
-const ROW_INPUT =
-  'h-9 min-w-0 rounded-lg border border-secondary bg-primary px-3 text-sm text-primary shadow-xs outline-focus-ring placeholder:text-tertiary focus-visible:outline-2 focus-visible:outline-offset-1';
-
 /** The small square icon button the rows use for destructive actions. */
 const ICON_BUTTON =
-  'grid size-8 shrink-0 place-items-center rounded-lg text-tertiary transition-colors outline-focus-ring hover:bg-error-primary hover:text-error-primary focus-visible:outline-2 focus-visible:outline-offset-1 disabled:opacity-25 disabled:hover:bg-transparent disabled:hover:text-tertiary';
+  'grid size-7 shrink-0 place-items-center rounded-md text-tertiary transition-colors outline-focus-ring hover:bg-error-primary hover:text-error-primary focus-visible:outline-2 focus-visible:outline-offset-1 disabled:opacity-25 disabled:hover:bg-transparent disabled:hover:text-tertiary';
 
 /**
  * One nudge along the board order. A no-op at the edges, so it is disabled
@@ -229,9 +225,11 @@ export default async function ProjectSettingsPage({ params }: { params: Promise<
       <PageBody width="wide" className="flex flex-col gap-6">
         <header className="flex flex-col gap-1">
           <h2 className="text-xl font-semibold text-primary">Project settings</h2>
-          <p className="flex flex-wrap items-center gap-2 text-sm text-tertiary">
-            {ctx.project.name} &middot; key
-            <Badge tone="neutral">{ctx.project.key}</Badge>
+          <p className="text-sm text-tertiary">
+            {ctx.project.name} &middot;{' '}
+            <span className="inline-flex items-center gap-2">
+              key <Badge tone="neutral">{ctx.project.key}</Badge>
+            </span>
           </p>
         </header>
 
@@ -247,7 +245,7 @@ export default async function ProjectSettingsPage({ params }: { params: Promise<
                 <ActionForm
                   action={updateProject}
                   autosave
-                  saveHint="Changes save automatically"
+                  saveHint="Saves automatically"
                   className="flex flex-col gap-4"
                   aria-label="Update project"
                 >
@@ -257,7 +255,7 @@ export default async function ProjectSettingsPage({ params }: { params: Promise<
                   <Field
                     htmlFor="project-name"
                     label="Project name"
-                    hint={`The key ${ctx.project.key} lives in every link and issue id and cannot change -- the name can.`}
+                    hint={`Only the name changes. The key ${ctx.project.key} is part of every issue number and link, so it stays.`}
                   >
                     <Input
                       id="project-name"
@@ -273,7 +271,7 @@ export default async function ProjectSettingsPage({ params }: { params: Promise<
                     htmlFor="project-description"
                     label={
                       <>
-                        Description <span className="text-tertiary">(optional)</span>
+                        Description <span className="font-normal text-tertiary">(optional)</span>
                       </>
                     }
                   >
@@ -319,7 +317,7 @@ export default async function ProjectSettingsPage({ params }: { params: Promise<
                         * contradicting both the sentence beneath it and the control
                         * beside it.
                         */}
-                      <span className="text-sm font-semibold text-primary">
+                      <span className="text-sm font-medium text-primary">
                         {isPrivate
                           ? `${ctx.project.key} is private`
                           : `${ctx.project.key} is open to everyone in ${ctx.org.name}`}
@@ -352,7 +350,7 @@ export default async function ProjectSettingsPage({ params }: { params: Promise<
                   <h3 className="text-sm font-medium text-primary">Members</h3>
 
                   {named.map((member) => (
-                    <SettingsRow key={member.user.id} className="justify-between">
+                    <SettingsRow key={member.user.id} className="flex-nowrap justify-between">
                       <div className="flex min-w-0 items-center gap-3">
                         <Assignee name={member.user.name} size="md" />
                         <div className="flex min-w-0 flex-col">
@@ -366,7 +364,7 @@ export default async function ProjectSettingsPage({ params }: { params: Promise<
                       ) : (
                         <ActionForm
                           action={removeProjectMember}
-                          className="flex"
+                          className="flex shrink-0"
                           aria-label={`Remove ${member.user.name} from this project`}
                         >
                           <input type="hidden" name="orgSlug" value={ctx.org.slug} />
@@ -391,7 +389,7 @@ export default async function ProjectSettingsPage({ params }: { params: Promise<
                       <SettingsSelect name="userId" aria-label="Person" className="min-w-0 flex-1">
                         {addable.map((member) => (
                           <option key={member.user.id} value={member.user.id}>
-                            {member.user.name} &mdash; {member.user.email}
+                            {member.user.name} ({member.user.email})
                           </option>
                         ))}
                       </SettingsSelect>
@@ -419,13 +417,13 @@ export default async function ProjectSettingsPage({ params }: { params: Promise<
                 <Card.Header>
                   <Card.Title id="workflow-heading">Workflow states</Card.Title>
                   <Card.Description>
-                    The <strong className="font-semibold text-secondary">type</strong> drives
-                    behaviour &mdash; which tab an issue lands on and when it counts as done.{' '}
-                    <strong className="font-semibold text-secondary">Backlog</strong> is not planned
-                    yet and <strong className="font-semibold text-secondary">Unstarted</strong> is;{' '}
-                    <strong className="font-semibold text-secondary">Started</strong> is in flight,{' '}
-                    <strong className="font-semibold text-secondary">Completed</strong> counts as
-                    done, and <strong className="font-semibold text-secondary">Canceled</strong> has
+                    The <strong className="font-medium text-secondary">type</strong> drives
+                    behaviour: which tab an issue lands on, and when it counts as done.{' '}
+                    <strong className="font-medium text-secondary">Backlog</strong> is not planned
+                    yet and <strong className="font-medium text-secondary">Unstarted</strong> is;{' '}
+                    <strong className="font-medium text-secondary">Started</strong> is in flight,{' '}
+                    <strong className="font-medium text-secondary">Completed</strong> counts as
+                    done, and <strong className="font-medium text-secondary">Canceled</strong> has
                     left the scope. Rename freely; use the arrows to set the board order.
                   </Card.Description>
                 </Card.Header>
@@ -455,25 +453,29 @@ export default async function ProjectSettingsPage({ params }: { params: Promise<
                         <ActionForm
                           action={updateState}
                           autosave
-                          className="flex min-w-0 flex-1 flex-wrap items-center gap-2"
+                          className="@container flex min-w-0 flex-1 flex-wrap items-center gap-2"
                           aria-label={`Update ${state.name}`}
                         >
                           <input type="hidden" name="projectId" value={ctx.project.id} />
                           <input type="hidden" name="stateId" value={state.id} />
-                          <StateIcon type={state.type} color={state.color} />
+                          <StateIcon
+                            type={state.type}
+                            color={state.color}
+                            className="hidden @2xs:block"
+                          />
                           <input
                             name="name"
                             required
                             maxLength={40}
                             defaultValue={state.name}
                             aria-label="State name"
-                            className={cx(ROW_INPUT, 'w-40 flex-1')}
+                            className={cx(ROW_INPUT_CLASS, 'w-40 min-w-16 flex-1')}
                           />
                           <SettingsSelect
                             name="type"
                             defaultValue={state.type}
                             aria-label="Type"
-                            className="w-36"
+                            className="w-28 @2xs:w-36"
                           >
                             {STATE_TYPES.map((option) => (
                               <option key={option.value} value={option.value}>
@@ -481,8 +483,12 @@ export default async function ProjectSettingsPage({ params }: { params: Promise<
                               </option>
                             ))}
                           </SettingsSelect>
-                          <ColorSwatches name="color" defaultValue={state.color} />
-                          <span className="w-16 shrink-0 text-end text-xs text-tertiary tabular-nums">
+                          <ColorSwatches
+                            name="color"
+                            defaultValue={state.color}
+                            className="order-1 -ms-2 basis-full @[37rem]:order-none @[37rem]:ms-0 @[37rem]:basis-auto"
+                          />
+                          <span className="hidden w-16 shrink-0 @2xs:inline text-end text-xs text-tertiary tabular-nums">
                             {held > 0 ? `${held} ${held === 1 ? 'issue' : 'issues'}` : null}
                           </span>
                         </ActionForm>
@@ -538,7 +544,7 @@ export default async function ProjectSettingsPage({ params }: { params: Promise<
                             </ActionForm>
                           </RowMenu>
                         ) : (
-                          <span className="size-8 shrink-0" aria-hidden="true" />
+                          <span className="size-7 shrink-0" aria-hidden="true" />
                         )}
                       </SettingsRow>
                     );
@@ -546,7 +552,7 @@ export default async function ProjectSettingsPage({ params }: { params: Promise<
 
                   <ActionForm
                     action={createState}
-                    className={NEW_ROW_CLASS}
+                    className={cx(NEW_ROW_CLASS, '@container')}
                     aria-label="Add a state"
                     resetOnSuccess
                   >
@@ -557,13 +563,13 @@ export default async function ProjectSettingsPage({ params }: { params: Promise<
                       maxLength={40}
                       placeholder="New state name"
                       aria-label="State name"
-                      className={cx(ROW_INPUT, 'w-40 flex-1')}
+                      className={cx(ROW_INPUT_CLASS, 'w-40 flex-1')}
                     />
                     <SettingsSelect
                       name="type"
                       defaultValue={WorkflowStateType.STARTED}
                       aria-label="Type"
-                      className="w-36"
+                      className="w-28 @2xs:w-36"
                     >
                       {STATE_TYPES.map((option) => (
                         <option key={option.value} value={option.value}>
@@ -571,8 +577,10 @@ export default async function ProjectSettingsPage({ params }: { params: Promise<
                         </option>
                       ))}
                     </SettingsSelect>
-                    <ColorSwatches name="color" defaultValue="gray" />
-                    <SubmitButton pendingLabel="Adding...">Add state</SubmitButton>
+                    <div className="flex basis-full flex-wrap items-center justify-between gap-2 @xl:basis-auto">
+                      <ColorSwatches name="color" defaultValue="gray" className="-ms-2 @xl:ms-0" />
+                      <SubmitButton pendingLabel="Adding...">Add</SubmitButton>
+                    </div>
                   </ActionForm>
                 </div>
               </Card>
@@ -588,16 +596,14 @@ export default async function ProjectSettingsPage({ params }: { params: Promise<
 
                 <div className="flex flex-col gap-2">
                   {labels.length === 0 ? (
-                    <p className="text-sm text-tertiary italic">
-                      No labels yet &mdash; add the first one below.
-                    </p>
+                    <p className="text-sm text-tertiary">No labels yet. Add the first one below.</p>
                   ) : (
                     labels.map((label) => (
                       <SettingsRow key={label.id}>
                         <ActionForm
                           action={updateLabel}
                           autosave
-                          className="flex min-w-0 flex-1 flex-wrap items-center gap-2"
+                          className="@container flex min-w-0 flex-1 flex-wrap items-center gap-2"
                           aria-label={`Update ${label.name}`}
                         >
                           <input type="hidden" name="projectId" value={ctx.project.id} />
@@ -612,9 +618,13 @@ export default async function ProjectSettingsPage({ params }: { params: Promise<
                             maxLength={40}
                             defaultValue={label.name}
                             aria-label="Label name"
-                            className={cx(ROW_INPUT, 'w-40 flex-1')}
+                            className={cx(ROW_INPUT_CLASS, 'w-40 flex-1')}
                           />
-                          <ColorSwatches name="color" defaultValue={label.color} />
+                          <ColorSwatches
+                            name="color"
+                            defaultValue={label.color}
+                            className="order-1 -ms-2 basis-full @md:order-none @md:ms-0 @md:basis-auto"
+                          />
                           <span className="w-16 shrink-0 text-end text-xs text-tertiary tabular-nums">
                             {label._count.tickets > 0
                               ? `${label._count.tickets} ${label._count.tickets === 1 ? 'issue' : 'issues'}`
@@ -640,7 +650,7 @@ export default async function ProjectSettingsPage({ params }: { params: Promise<
 
                   <ActionForm
                     action={createLabel}
-                    className={NEW_ROW_CLASS}
+                    className={cx(NEW_ROW_CLASS, '@container')}
                     aria-label="Add a label"
                     resetOnSuccess
                   >
@@ -651,10 +661,12 @@ export default async function ProjectSettingsPage({ params }: { params: Promise<
                       maxLength={40}
                       placeholder="New label name"
                       aria-label="Label name"
-                      className={cx(ROW_INPUT, 'w-40 flex-1')}
+                      className={cx(ROW_INPUT_CLASS, 'w-40 flex-1')}
                     />
-                    <ColorSwatches name="color" defaultValue="gray" />
-                    <SubmitButton pendingLabel="Adding...">Add label</SubmitButton>
+                    <div className="flex basis-full flex-wrap items-center justify-between gap-2 @md:basis-auto">
+                      <ColorSwatches name="color" defaultValue="gray" className="-ms-2 @md:ms-0" />
+                      <SubmitButton pendingLabel="Adding...">Add</SubmitButton>
+                    </div>
                   </ActionForm>
                 </div>
               </Card>

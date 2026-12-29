@@ -30,7 +30,7 @@
  * value while revalidation is still in flight.
  */
 
-import { useCallback, useEffect, useRef, useState, useTransition } from 'react';
+import { useCallback, useEffect, useRef, useState, useTransition, type ReactNode } from 'react';
 import { Menu } from '@base-ui/react/menu';
 import { Priority } from '@prisma/client';
 import type { WorkflowStateType } from '@prisma/client';
@@ -42,6 +42,7 @@ import {
   stateOptions,
   type PickerOption,
 } from '@/components/property-picker';
+import { IconBoard, IconCycle } from '@/components/icons';
 import { Assignee, PriorityIcon, StateIcon } from '@/components/issue-row';
 import { AttachImageButton, useImageAttach } from '@/components/image-attach';
 import { Button, FormError, Prose, Textarea } from '@/components/ui';
@@ -309,7 +310,6 @@ const ITEM =
   'flex cursor-default select-none items-center gap-2.5 rounded-md px-2 py-2 text-sm text-secondary outline-none data-[highlighted]:bg-elevated_hover data-[highlighted]:text-primary data-[disabled]:opacity-50 md:py-1.5';
 
 const I_CHECK = 'M3 8.5 6.5 12 13 4.5';
-const I_CYCLE = 'M8 14.5A6.5 6.5 0 1 0 8 1.5a6.5 6.5 0 0 0 0 13ZM8 4.5v3.7l2.2 1.6';
 const I_PLUS = 'M8 3v10M3 8h10';
 
 function Icon({ d, className }: { d: string; className?: string }) {
@@ -335,6 +335,15 @@ function Dot({ color, className }: { color: string; className?: string }) {
       aria-hidden="true"
       className={cx('shrink-0 rounded-full', colorClass(color).dot, className ?? 'size-2')}
     />
+  );
+}
+
+/** One width for every glyph in the panel, so the text beside them lines up. */
+function Glyph({ children }: { children: ReactNode }) {
+  return (
+    <span aria-hidden="true" className="grid size-[18px] shrink-0 place-items-center">
+      {children}
+    </span>
   );
 }
 
@@ -412,7 +421,7 @@ export function PropertiesPanel({
             triggerClassName={TRIGGER}
             onSelect={(id) => run(() => setIssueState({ ticketId, stateId: id }))}
           >
-            {state ? <StateIcon type={state.type} color={state.color} /> : null}
+            <Glyph>{state ? <StateIcon type={state.type} color={state.color} /> : null}</Glyph>
             <span className="truncate text-secondary">{state?.name ?? 'No status'}</span>
           </PropertyPicker>
 
@@ -426,7 +435,9 @@ export function PropertiesPanel({
             triggerClassName={TRIGGER}
             onSelect={(id) => run(() => setIssuePriority({ ticketId, priority: id as Priority }))}
           >
-            <PriorityIcon priority={priority} />
+            <Glyph>
+              <PriorityIcon priority={priority} />
+            </Glyph>
             <span
               className={cx('truncate', priority === Priority.NONE ? 'text-tertiary' : 'text-secondary')}
             >
@@ -446,9 +457,9 @@ export function PropertiesPanel({
           >
             {/* `Assignee` carries its own label; the visible text beside it is
                 the announcement, so the glyph is hidden to avoid a double read. */}
-            <span aria-hidden="true">
+            <Glyph>
               <Assignee name={assignee?.name ?? null} />
-            </span>
+            </Glyph>
             <span className={cx('truncate', assignee ? 'text-secondary' : 'text-tertiary')}>
               {assignee?.name ?? (assigneeId ? 'Unknown member' : 'Assign')}
             </span>
@@ -462,7 +473,9 @@ export function PropertiesPanel({
             triggerClassName={TRIGGER}
             onSelect={(id) => run(() => setIssueCycle({ ticketId, cycleId: id }))}
           >
-            <Icon d={I_CYCLE} className="text-tertiary" />
+            <Glyph>
+              <IconCycle className="text-tertiary" />
+            </Glyph>
             <span className={cx('truncate', cycle ? 'text-secondary' : 'text-tertiary')}>
               {cycle ? (cycle.name ?? `Cycle ${cycle.number}`) : 'Add to cycle'}
             </span>
@@ -472,7 +485,7 @@ export function PropertiesPanel({
         {labels.length > 0 ? (
           <section className="flex flex-col">
             <h3 className={HEADING}>Labels</h3>
-            <div className="flex flex-wrap items-center gap-1.5 px-1">
+            <div className="flex flex-wrap items-center gap-1.5 px-2 pt-1">
               {currentLabels.map((label) => (
                 <span
                   key={label.id}
@@ -534,14 +547,13 @@ export function PropertiesPanel({
             triggerClassName={TRIGGER}
             onSelect={(id) => run(() => setIssueBoard({ ticketId, boardId: id }))}
           >
-            {board ? (
-              <Dot color={board.color} />
-            ) : (
-              <span
-                aria-hidden="true"
-                className="size-2 shrink-0 rounded-full border border-dashed border-secondary"
-              />
-            )}
+            <Glyph>
+              {board ? (
+                <span className={cx('size-2.5 rounded-[3px]', colorClass(board.color).dot)} />
+              ) : (
+                <IconBoard className="text-tertiary" />
+              )}
+            </Glyph>
             <span className={cx('truncate', board ? 'text-secondary' : 'text-tertiary')}>
               {board?.name ?? 'Add to board'}
             </span>

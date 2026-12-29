@@ -308,8 +308,8 @@ export default async function TicketPage({ params }: { params: Promise<TicketPar
           />
 
           <section className="flex flex-col">
-            <h2 className="mb-1 px-2 text-xs font-medium text-tertiary">Details</h2>
-            <dl className="grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-4 gap-y-2 px-2 text-xs">
+            <h2 className="mb-2.5 px-2 text-xs font-medium text-tertiary">Details</h2>
+            <dl className="grid grid-cols-[4.5rem_minmax(0,1fr)] items-baseline gap-x-3 gap-y-2.5 px-2 text-xs">
               <Fact term="Reporter">{detail.createdBy.name}</Fact>
               <Fact term="Due">
                 {detail.dueDate ? (

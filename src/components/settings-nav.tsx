@@ -61,7 +61,7 @@ export function SettingsNav({ items, label }: { items: SettingsNavItem[]; label:
                 href={`#${item.id}`}
                 aria-current={on ? 'true' : undefined}
                 className={cx(
-                  'block rounded-lg px-3 py-1.5 text-sm font-medium no-underline transition-colors outline-focus-ring focus-visible:outline-2 focus-visible:outline-offset-2',
+                  'block rounded-md px-2.5 py-1.5 text-sm font-medium no-underline transition-colors outline-focus-ring focus-visible:outline-2 focus-visible:outline-offset-2',
                   item.tone === 'danger'
                     ? 'text-error-primary hover:bg-error-primary'
                     : on

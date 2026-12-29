@@ -1,7 +1,9 @@
 import { notFound } from 'next/navigation';
 
 import { Burndown } from '@/components/burndown';
+import { ComposeButton } from '@/components/compose-in-state';
 import { projectCrumb } from '@/components/crumbs';
+import { EmptyState } from '@/components/empty-state';
 import { IconCycle } from '@/components/icons';
 import { PageBar } from '@/components/page-bar';
 import { Assignee, IssueListView } from '@/components/issue-row';
@@ -79,7 +81,8 @@ export default async function CyclePage({
   ]);
 
   const composeState = defaultComposeState(workspace.states);
-  const isCurrent = generated?.current === ctx.cycle.number;
+  const isCurrent =
+    generated?.current === ctx.cycle.number && ctx.cycle.startsAt <= new Date();
   const remaining = Math.max(0, progress.scope - progress.completed);
 
   return (
@@ -131,7 +134,16 @@ export default async function CyclePage({
                 boards={workspace.boards}
               />
             )}
-            emptyMessage="No issues in this cycle yet."
+            emptyMessage={
+              <EmptyState
+                icon={<IconCycle className="size-5" />}
+                title="No issues in this cycle"
+                description="Create one here, or open an issue and choose “Add to cycle”."
+              >
+                {composeState ? <ComposeButton /> : null}
+              </EmptyState>
+            }
+            hideCycle
           />
         </div>
 

@@ -4,7 +4,7 @@ import { prisma } from '@/lib/db';
 import { getAppSettings } from '@/lib/settings';
 import { PageBar, PageBody } from '@/components/page-bar';
 import { Card, PageHeader } from '@/components/ui';
-import { RegistrationControl, UserAdminTable, type AdminUserRow } from './admin-controls';
+import { RegistrationControl, UserAdminList, type AdminUserRow } from './admin-controls';
 
 /**
  * Site administration.
@@ -80,7 +80,7 @@ export default async function AdminPage() {
       <PageBody width="wide" className="flex flex-col gap-8">
         <PageHeader
           title="Site administration"
-          description="Instance-wide controls: who may join this deployment, and who administers it."
+          description="Who can join this Flone, and who runs it."
         />
 
         <Card>
@@ -104,7 +104,7 @@ export default async function AdminPage() {
             </Card.Description>
           </Card.Header>
           <Card.Content>
-            <UserAdminTable users={users} adminCount={adminCount} />
+            <UserAdminList users={users} adminCount={adminCount} />
           </Card.Content>
           {truncated ? (
             <Card.Footer>

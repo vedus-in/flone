@@ -9,7 +9,6 @@ import {
   visibleProject,
 } from '@/lib/authz';
 import {
-  Avatar,
   Badge,
   Card,
   Field,
@@ -23,15 +22,17 @@ import {
   MENU_ITEM_CLASS,
   MenuNote,
   NEW_ROW_CLASS,
+  ROW_INPUT_CLASS,
   RowMenu,
   SettingsRow,
   SettingsSelect,
-  initials,
 } from '@/components/settings-ui';
 import { IconSettings } from '@/components/icons';
-import { Assignee } from '@/components/issue-row';
+import { Assignee, initials } from '@/components/issue-row';
 import { PageBar, PageBody } from '@/components/page-bar';
 import { pendingInvites } from '@/lib/email-token';
+import { ROLE_LABEL } from '@/lib/model';
+import { cx } from '@/lib/utils/cx';
 import { ActionForm } from '../../../action-form';
 import {
   addMember,
@@ -43,16 +44,12 @@ import {
   revokeInvitation,
 } from './actions';
 
-const ROLE_LABEL: Record<Role, string> = {
-  OWNER: 'Owner',
-  ADMIN: 'Admin',
-  MEMBER: 'Member',
-};
+const DATE = new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeZone: 'UTC' });
 
 const ROLE_HELP: Record<Role, string> = {
   OWNER: 'Full control, including deleting the organization.',
   ADMIN: 'Manages projects, boards and members.',
-  MEMBER: 'Reads everything, creates tickets and comments.',
+  MEMBER: 'Reads everything, creates issues and comments.',
 };
 
 const ROLE_ORDER: Role[] = [Role.OWNER, Role.ADMIN, Role.MEMBER];
@@ -148,26 +145,23 @@ export default async function OrganizationSettingsPage({
     <>
       <PageBar crumbs={[{ label: 'Settings', icon: <IconSettings className="size-3.5 text-tertiary" /> }]} />
       <PageBody className="flex flex-col gap-8">
-        <div className="flex flex-col gap-5">
-
-          <header className="flex flex-wrap items-center justify-between gap-4">
-            <div className="flex min-w-0 items-center gap-3">
-              <Avatar
-                size="lg"
-                rounded={false}
-                initials={initials(ctx.org.name)}
-                contentClassName="bg-brand-solid text-white"
-              />
-              <div className="flex min-w-0 flex-col">
-                <h2 className="truncate text-xl font-semibold text-primary">{ctx.org.name}</h2>
-                <p className="text-sm text-tertiary">
-                  {members.length} {members.length === 1 ? 'member' : 'members'}
-                </p>
-              </div>
+        <header className="flex items-center justify-between gap-4">
+          <div className="flex min-w-0 items-center gap-3">
+            <span
+              aria-hidden="true"
+              className="grid size-10 shrink-0 place-items-center rounded-lg bg-brand-solid text-md font-semibold text-white"
+            >
+              {initials(ctx.org.name)}
+            </span>
+            <div className="flex min-w-0 flex-col">
+              <h2 className="truncate text-xl font-semibold text-primary">{ctx.org.name}</h2>
+              <p className="text-sm text-tertiary">
+                {members.length} {members.length === 1 ? 'member' : 'members'}
+              </p>
             </div>
-            <Badge tone="accent">{ctx.role}</Badge>
-          </header>
-        </div>
+          </div>
+          <Badge tone="accent">{ROLE_LABEL[ctx.role]}</Badge>
+        </header>
 
         {/* ------------------------------------------------------------------ */}
         {/* Members                                                             */}
@@ -198,7 +192,7 @@ export default async function OrganizationSettingsPage({
                     .join(', ');
 
               return (
-                <SettingsRow key={member.id} className="justify-between">
+                <SettingsRow key={member.id} className="justify-between sm:flex-nowrap">
                   <div className="flex min-w-0 items-center gap-3">
                     <Assignee name={member.user.name} size="md" />
                     <div className="flex min-w-0 flex-col">
@@ -206,9 +200,9 @@ export default async function OrganizationSettingsPage({
                         <span className="truncate text-sm font-medium text-primary">
                           {member.user.name}
                         </span>
-                        {isSelf ? <Badge>you</Badge> : null}
+                        {isSelf ? <Badge>You</Badge> : null}
                         {lastOwner ? (
-                          <Badge tone="warning">last owner</Badge>
+                          <Badge tone="warning">Last owner</Badge>
                         ) : null}
                       </div>
                       <span className="truncate text-xs text-tertiary">{member.user.email}</span>
@@ -220,7 +214,7 @@ export default async function OrganizationSettingsPage({
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-2">
+                  <div className="flex shrink-0 items-center gap-2 max-sm:w-full max-sm:justify-between max-sm:ps-9">
                     {/*
                       * The role select saves itself on change. Removal is a
                       * separate form inside the menu rather than a second control
@@ -290,28 +284,28 @@ export default async function OrganizationSettingsPage({
              * Admins only -- `invites` is not even read for anybody else.
              */}
             {invites.map((invite) => (
-              <SettingsRow key={invite.id} className="justify-between">
+              <SettingsRow key={invite.id} className="justify-between sm:flex-nowrap">
                 <div className="flex min-w-0 items-center gap-3">
                   <span
                     aria-hidden="true"
-                    className="grid size-8 shrink-0 place-items-center rounded-full border border-dashed border-secondary text-tertiary"
+                    className="grid size-6 shrink-0 place-items-center rounded-full border border-dashed border-secondary text-tertiary"
                   >
-                    <Mail01 className="size-4" />
+                    <Mail01 className="size-3.5" />
                   </span>
                   <div className="flex min-w-0 flex-col">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="truncate text-sm font-medium text-primary">
                         {invite.email}
                       </span>
-                      <Badge tone="warning">pending</Badge>
+                      <Badge tone="warning">Pending</Badge>
                     </div>
                     <span className="text-xs text-tertiary">
-                      Expires {invite.expiresAt.toISOString().slice(0, 10)}
+                      Expires {DATE.format(invite.expiresAt)}
                     </span>
                   </div>
                 </div>
 
-                <div className="flex items-center gap-2">
+                <div className="flex shrink-0 items-center gap-2 max-sm:w-full max-sm:justify-between max-sm:ps-9">
                   <Badge tone="neutral">{ROLE_LABEL[invite.role ?? Role.MEMBER]}</Badge>
 
                   <RowMenu label={`More actions for the invitation to ${invite.email}`}>
@@ -356,9 +350,9 @@ export default async function OrganizationSettingsPage({
                 <input type="hidden" name="orgSlug" value={ctx.org.slug} />
                 <span
                   aria-hidden="true"
-                  className="grid size-8 shrink-0 place-items-center rounded-full border border-dashed border-secondary text-tertiary"
+                  className="me-1 grid size-6 shrink-0 place-items-center rounded-full border border-dashed border-secondary text-tertiary"
                 >
-                  <Plus className="size-4" />
+                  <Plus className="size-3.5" />
                 </span>
                 <Label htmlFor="member-email" className="visually-hidden">
                   Email
@@ -371,7 +365,7 @@ export default async function OrganizationSettingsPage({
                   maxLength={254}
                   autoComplete="email"
                   placeholder="teammate@example.com"
-                  className="h-9 min-w-0 flex-1 rounded-lg border border-secondary bg-primary px-3 text-sm text-primary shadow-xs outline-focus-ring placeholder:text-tertiary focus-visible:outline-2 focus-visible:outline-offset-1"
+                  className={cx(ROW_INPUT_CLASS, 'min-w-48 flex-1')}
                 />
                 <Label htmlFor="member-role" className="visually-hidden">
                   Role
@@ -380,7 +374,7 @@ export default async function OrganizationSettingsPage({
                   id="member-role"
                   name="role"
                   defaultValue={Role.MEMBER}
-                  className="w-32"
+                  className="w-32 max-sm:ms-9"
                 >
                   <option value={Role.MEMBER}>{ROLE_LABEL.MEMBER}</option>
                   <option value={Role.ADMIN}>{ROLE_LABEL.ADMIN}</option>

@@ -23,8 +23,8 @@ import { Button as AriaButton } from 'react-aria-components';
 
 import { Dialog, Modal, ModalOverlay } from '@/components/application/modals/modal';
 import { AttachImageButton, useImageAttach } from '@/components/image-attach';
-import { PriorityIcon, StateIcon } from '@/components/issue-row';
-import { IconChevronRight, IconPlus } from '@/components/icons';
+import { Assignee, PriorityIcon, StateIcon } from '@/components/issue-row';
+import { IconBoard, IconChevronRight, IconCycle, IconPlus } from '@/components/icons';
 import { PAGE_BAR_ACTION, ProjectGlyph } from '@/components/page-bar';
 import { FormError } from '@/components/ui';
 import { colorClass, PRIORITY_LABEL, PRIORITY_ORDER } from '@/lib/model';
@@ -68,13 +68,15 @@ function Pill({
   glyph?: ReactNode;
 }) {
   return (
-    <span className="inline-flex h-7 items-center gap-1.5 rounded-md border border-primary px-2 text-xs font-medium text-secondary transition-colors hover:bg-tertiary has-[select:focus-visible]:outline-2 has-[select:focus-visible]:outline-offset-1 has-[select:focus-visible]:outline-focus-ring">
+    <span className="inline-flex h-7 max-w-full items-center gap-1.5 rounded-md border border-primary ps-2 text-xs font-medium text-secondary transition-colors hover:bg-tertiary has-[select:focus-visible]:outline-2 has-[select:focus-visible]:outline-offset-1 has-[select:focus-visible]:outline-focus-ring">
       {glyph}
       <select
         aria-label={label}
         value={value}
         onChange={(event) => onChange(event.target.value)}
-        className="cursor-pointer appearance-none bg-transparent text-xs font-medium text-secondary outline-none"
+        // Sized to the chosen option rather than the longest one, and padded on
+        // the inside so the whole pill opens the list.
+        className="h-full min-w-0 cursor-pointer appearance-none truncate bg-transparent pe-2 text-xs font-medium text-secondary field-sizing-content outline-none"
       >
         {children}
       </select>
@@ -299,14 +301,8 @@ export function IssueComposer({
                 value={assigneeId}
                 onChange={setAssigneeId}
                 glyph={
-                  <span
-                    aria-hidden="true"
-                    className={cx(
-                      'grid size-4 place-items-center rounded-full text-[0.5rem] font-medium',
-                      assignee ? 'bg-secondary text-primary' : 'border border-dashed border-secondary text-tertiary',
-                    )}
-                  >
-                    {assignee ? assignee.name.slice(0, 1).toUpperCase() : '–'}
+                  <span aria-hidden="true" className="flex">
+                    <Assignee name={assignee?.name ?? null} />
                   </span>
                 }
               >
@@ -324,13 +320,12 @@ export function IssueComposer({
                   value={boardId}
                   onChange={setBoardId}
                   glyph={
-                    <span
-                      aria-hidden="true"
+                    <IconBoard
                       className={cx(
-                        'size-2 rounded-full',
+                        'size-3.5',
                         boardId
-                          ? colorClass(boards.find((b) => b.id === boardId)?.color ?? 'gray').dot
-                          : 'border border-tertiary',
+                          ? colorClass(boards.find((b) => b.id === boardId)?.color ?? 'gray').text
+                          : 'text-tertiary',
                       )}
                     />
                   }
@@ -345,11 +340,16 @@ export function IssueComposer({
               ) : null}
 
               {cycles.length > 0 ? (
-                <Pill label="Cycle" value={cycleId} onChange={setCycleId}>
+                <Pill
+                  label="Cycle"
+                  value={cycleId}
+                  onChange={setCycleId}
+                  glyph={<IconCycle className="size-3.5 text-tertiary" />}
+                >
                   <option value="">No cycle</option>
                   {cycles.map((cycle) => (
                     <option key={cycle.id} value={cycle.id}>
-                      {cycle.name ? `Cycle ${cycle.number} — ${cycle.name}` : `Cycle ${cycle.number}`}
+                      {cycle.name ? `Cycle ${cycle.number}: ${cycle.name}` : `Cycle ${cycle.number}`}
                     </option>
                   ))}
                 </Pill>
@@ -371,7 +371,7 @@ export function IssueComposer({
                         )
                       }
                       className={cx(
-                        'flex h-6 items-center gap-1.5 rounded-full border px-2.5 text-xs font-medium transition-colors',
+                        'flex h-6 items-center gap-1.5 rounded-full border px-2.5 text-xs font-medium transition-colors outline-focus-ring focus-visible:outline-2 focus-visible:outline-offset-1',
                         on
                           ? 'border-primary bg-tertiary text-primary'
                           : 'border-primary text-tertiary hover:bg-tertiary hover:text-secondary',
@@ -402,7 +402,7 @@ export function IssueComposer({
                     type="checkbox"
                     checked={createMore}
                     onChange={(event) => setCreateMore(event.target.checked)}
-                    className="size-3.5 accent-brand-600"
+                    className="size-3.5"
                   />
                   Create more
                 </label>
@@ -412,7 +412,7 @@ export function IssueComposer({
                   // Creating mid-upload would store the `![uploading ...]`
                   // placeholder as the description.
                   disabled={pending || attach.uploading || title.trim().length === 0}
-                  className="h-8 rounded-md bg-brand-solid px-3 text-sm font-medium text-white shadow-xs ring-1 ring-white/10 ring-inset transition-colors hover:bg-brand-solid_hover disabled:opacity-50"
+                  className="h-8 rounded-md bg-brand-solid px-3 text-sm font-medium text-white shadow-xs ring-1 ring-white/10 ring-inset transition-colors outline-focus-ring hover:bg-brand-solid_hover focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-50"
                 >
                   {pending ? 'Creating…' : 'Create issue'}
                 </button>

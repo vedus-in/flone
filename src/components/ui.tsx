@@ -422,9 +422,4 @@ export function PageHeader({
   );
 }
 
-/**
- * `EmptyState` lives in its own `'use client'` module for the same reason as
- * `ButtonLink`: it dots into an Untitled UI compound component, and those
- * sub-components read as `undefined` from a Server Component.
- */
 export { EmptyState } from './empty-state';

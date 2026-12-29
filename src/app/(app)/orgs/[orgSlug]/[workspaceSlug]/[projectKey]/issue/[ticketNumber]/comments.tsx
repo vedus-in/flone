@@ -388,8 +388,10 @@ function CommentRow({
     <li className="group rounded-lg border border-secondary_alt bg-secondary px-4 py-3">
       <div className="flex min-w-0 flex-col gap-2">
         <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-          <Initials name={comment.authorName} />
-          <span className="text-sm font-medium text-primary">{comment.authorName}</span>
+          <span className="flex min-w-0 items-center gap-2">
+            <Initials name={comment.authorName} />
+            <span className="truncate text-sm font-medium text-primary">{comment.authorName}</span>
+          </span>
           <time
             className="text-xs text-tertiary"
             dateTime={comment.createdAtIso}
@@ -539,7 +541,7 @@ export function CommentThread({
         <ol className="flex flex-col gap-3">
           {timeline.map((entry) =>
             entry.kind === 'event' ? (
-              <li key={entry.event.id} className="flex min-h-6 items-center gap-2.5 ps-1 text-xs text-tertiary">
+              <li key={entry.event.id} className="flex min-h-6 items-center gap-2 ps-[17px] text-xs text-tertiary">
                 <span className="grid size-[18px] shrink-0 place-items-center">{entry.event.icon}</span>
                 <span className="min-w-0">{entry.event.content}</span>
               </li>

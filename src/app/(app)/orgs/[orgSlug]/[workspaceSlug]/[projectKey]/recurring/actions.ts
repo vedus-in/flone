@@ -40,7 +40,7 @@ import {
   runAction,
 } from '@/lib/authz';
 import { prisma } from '@/lib/db';
-import { INVALID_INPUT, field, fieldErrorsOf, fieldList } from '@/lib/action-input';
+import { INVALID_INPUT, field, fieldErrorsOf, fieldList, optionalField } from '@/lib/action-input';
 import { fail, ok, type ActionResult } from '@/lib/result';
 import { nextOccurrence, rollToWeekday, toInstant } from '@/lib/reminder-math';
 import {
@@ -193,7 +193,7 @@ export async function createRecurringTicket(
     });
 
     revalidatePath(recurringPath(ctx.org, ctx.project));
-    return ok('Recurring ticket scheduled.');
+    return ok('Recurring issue scheduled.');
   });
 }
 
@@ -213,8 +213,8 @@ export async function createRecurringTicket(
 /* form. `anchorAt` is a time in the PAST for every template that has spawned   */
 /* even once, so a full replace would have to re-submit it and the              */
 /* first-run-in-the-past guard would then reject every description edit -- i.e. */
-/* exactly the edit the feature exists for. Two forms in one panel is the       */
-/* smallest thing that keeps the guard and keeps the living checklist editable. */
+/* exactly the edit the feature exists for. Two dialogs, one form each, keep    */
+/* the guard and keep the living checklist editable.                            */
 /* -------------------------------------------------------------------------- */
 
 const CONTENT = 'CONTENT';
@@ -238,6 +238,8 @@ const updateSchema = z.discriminatedUnion('part', [
     repeat: ticketRepeatSchema,
     runAt: localDateTimeSchema,
     tzOffsetMinutes: tzOffsetSchema,
+    /** The run the dialog opened on. Absent when an agent asks for a new time. */
+    openedOn: z.string().datetime().optional(),
   }),
 ]);
 
@@ -265,6 +267,7 @@ export async function updateRecurringTicket(
       repeat: field(formData, 'repeat'),
       runAt: field(formData, 'runAt'),
       tzOffsetMinutes: field(formData, 'tzOffsetMinutes'),
+      openedOn: optionalField(formData, 'openedOn'),
     });
     if (!parsed.success) return fail(INVALID_INPUT, fieldErrorsOf(parsed.error));
     const input = parsed.data;
@@ -277,7 +280,7 @@ export async function updateRecurringTicket(
     // existence oracle.
     const template = await prisma.recurringTicket.findFirst({
       where: { id: input.recurringTicketId, projectId: ctx.project.id },
-      select: { id: true, nextRunAt: true },
+      select: { id: true, nextRunAt: true, anchorAt: true, repeat: true, tzOffsetMinutes: true },
     });
     if (!template) return fail(INVALID_INPUT);
 
@@ -301,11 +304,22 @@ export async function updateRecurringTicket(
       });
 
       revalidatePath(recurringPath(ctx.org, ctx.project));
-      return ok('Recurring ticket updated.');
+      return ok('Recurring issue updated.');
     }
 
     const anchored = anchorFor(input.runAt, input.tzOffsetMinutes, input.repeat);
     if ('error' in anchored) return anchored.error;
+
+    // The dialog opens on the next run. Handed back as it was, that must not
+    // become the anchor: a monthly one set on the 31st, saved in February, would
+    // run on the 28th from then on. Compared before any roll off a weekend, which
+    // is judged on the visitor's clock and not the template's, and to the minute,
+    // because that is all the field holds.
+    const minute = (at: Date | null) => at && Math.floor(at.getTime() / 60_000);
+    const untouched =
+      input.openedOn !== undefined &&
+      minute(new Date(input.openedOn)) === minute(toInstant(input.runAt, input.tzOffsetMinutes));
+    if (untouched && input.repeat === template.repeat) return ok('Schedule unchanged.');
 
     await prisma.recurringTicket.update({
       where: { id: template.id },
@@ -384,7 +398,7 @@ export async function setRecurringTicketPaused(
     });
 
     revalidatePath(recurringPath(ctx.org, ctx.project));
-    return ok(paused ? 'Paused. No more tickets until you resume it.' : 'Resumed.');
+    return ok(paused ? 'Paused. No more issues until you resume it.' : 'Resumed.');
   });
 }
 

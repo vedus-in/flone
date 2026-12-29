@@ -1,4 +1,4 @@
-import { Priority, WorkflowStateType } from '@prisma/client';
+import { Priority, Role, WorkflowStateType } from '@prisma/client';
 
 /**
  * The vocabulary of the issue model: what a state type MEANS, how states are
@@ -166,6 +166,12 @@ export const PRIORITY_ORDER = [
   Priority.LOW,
   Priority.NONE,
 ] as const;
+
+export const ROLE_LABEL: Record<Role, string> = {
+  [Role.OWNER]: 'Owner',
+  [Role.ADMIN]: 'Admin',
+  [Role.MEMBER]: 'Member',
+};
 
 export const PRIORITY_LABEL: Record<Priority, string> = {
   [Priority.URGENT]: 'Urgent',

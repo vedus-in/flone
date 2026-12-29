@@ -178,7 +178,7 @@ const moveSchema = z.object({
  *     shows up on the project board, the issues list, the cycle burndown and
  *     everywhere else immediately, because it is the same single field.
  *
- *   - Completed writes NO status. It deletes the pick, and the card leaves this
+ *   - Clear (`completed`) writes NO status. It deletes the pick, and the card leaves this
  *     board alone. An issue's project sees nothing at all.
  */
 export async function moveChallenge(input: {

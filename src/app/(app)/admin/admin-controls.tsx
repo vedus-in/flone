@@ -1,16 +1,11 @@
 'use client';
 
 import { useActionState, useRef } from 'react';
-import {
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRoot,
-  TableRow,
-} from '@/components/table';
 import { Toggle } from '@/components/base/toggle/toggle';
+import { Assignee } from '@/components/issue-row';
+import { ROW_CLASS } from '@/components/settings-ui';
 import { Badge, FormError, SubmitButton } from '@/components/ui';
+import { cx } from '@/lib/utils/cx';
 import type { ActionResult } from '@/lib/result';
 import { setRegistration, setUserAdmin } from './actions';
 
@@ -143,98 +138,70 @@ export type AdminUserRow = {
   isSelf: boolean;
 };
 
-export function UserAdminTable({
+export function UserAdminList({
   users,
   adminCount,
 }: {
   users: AdminUserRow[];
   adminCount: number;
 }) {
-  // One action state for the whole table rather than one per row: each row's
+  // One action state for the whole list rather than one per row: each row's
   // pending state comes from its own `SubmitButton` (`useFormStatus`), while the
-  // result reads as a single status line under the table instead of a message
-  // wedged into a cell. Every row form holds hidden inputs only, so React's
+  // result reads as a single status line under the list instead of a message
+  // wedged into a row. Every row form holds hidden inputs only, so React's
   // post-action form reset is a no-op.
   const [state, formAction] = useActionState<ActionResult | null, FormData>(setUserAdmin, null);
   const onlyOneAdmin = adminCount <= 1;
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="w-full overflow-x-auto rounded-xl ring-1 ring-secondary">
-        <TableRoot size="sm" aria-label="Accounts on this instance">
-          <TableHeader>
-            <TableHead isRowHeader>Name</TableHead>
-            <TableHead>Email</TableHead>
-            <TableHead>Joined</TableHead>
-            <TableHead>Site admin</TableHead>
-            <TableHead textValue="Actions">
-              <span className="visually-hidden">Actions</span>
-            </TableHead>
-          </TableHeader>
+      <ul className="flex flex-col gap-2" aria-label="Accounts on this instance">
+        {users.map((user) => (
+          <li key={user.id} className={cx(ROW_CLASS, 'justify-between sm:flex-nowrap')}>
+            <div className="flex min-w-0 items-center gap-3">
+              <Assignee name={user.name} size="md" />
+              <div className="flex min-w-0 flex-col">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="truncate text-sm font-medium text-primary">{user.name}</span>
+                  {user.isSelf ? <Badge>You</Badge> : null}
+                  {user.isAdmin ? <Badge tone="accent">Site admin</Badge> : null}
+                </div>
+                <span className="truncate text-xs text-tertiary">{user.email}</span>
+                <span className="text-xs text-tertiary">
+                  Joined <time dateTime={user.joinedISO}>{user.joinedLabel}</time>
+                </span>
+              </div>
+            </div>
 
-          <TableBody
-            items={users}
-            dependencies={[adminCount]}
-            renderEmptyState={() => (
-              <span className="text-sm text-tertiary">No accounts on this instance yet.</span>
-            )}
-          >
-            {(user) => (
-              <TableRow id={user.id} textValue={user.name}>
-                <TableCell textValue={user.name}>
-                  <span className="font-medium text-primary">{user.name}</span>
-                  {user.isSelf ? <span className="ms-2 text-xs text-tertiary">you</span> : null}
-                </TableCell>
-
-                <TableCell className="text-tertiary">{user.email}</TableCell>
-
-                <TableCell className="whitespace-nowrap text-tertiary" textValue={user.joinedLabel}>
-                  <time dateTime={user.joinedISO}>{user.joinedLabel}</time>
-                </TableCell>
-
-                <TableCell textValue={user.isAdmin ? 'Yes' : 'No'}>
-                  {user.isAdmin ? (
-                    <Badge tone="accent">Admin</Badge>
-                  ) : (
-                    <span className="text-tertiary">
-                      <span aria-hidden="true">&mdash;</span>
-                      <span className="visually-hidden">Not an administrator</span>
-                    </span>
-                  )}
-                </TableCell>
-
-                <TableCell textValue={user.isAdmin ? 'Revoke admin' : 'Make admin'}>
-                  <form action={formAction} className="flex justify-end">
-                    <input type="hidden" name="userId" value={user.id} readOnly />
-                    <input
-                      type="hidden"
-                      name="isAdmin"
-                      value={user.isAdmin ? 'false' : 'true'}
-                      readOnly
-                    />
-                    <SubmitButton
-                      size="sm"
-                      color={user.isAdmin ? 'secondary-destructive' : 'secondary'}
-                      // Mirrors the two server-side invariants. The server
-                      // refuses either way; this only avoids offering a click
-                      // that is guaranteed to fail.
-                      isDisabled={user.isAdmin && (user.isSelf || onlyOneAdmin)}
-                    >
-                      {user.isAdmin ? 'Revoke admin' : 'Make admin'}
-                    </SubmitButton>
-                  </form>
-                </TableCell>
-              </TableRow>
-            )}
-          </TableBody>
-        </TableRoot>
-      </div>
+            <form action={formAction} className="shrink-0 max-sm:w-full max-sm:ps-9">
+              <input type="hidden" name="userId" value={user.id} readOnly />
+              <input
+                type="hidden"
+                name="isAdmin"
+                value={user.isAdmin ? 'false' : 'true'}
+                readOnly
+              />
+              <SubmitButton
+                size="sm"
+                color={user.isAdmin ? 'secondary-destructive' : 'secondary'}
+                aria-label={`${user.isAdmin ? 'Revoke admin from' : 'Make admin:'} ${user.name}`}
+                // Mirrors the two server-side invariants. The server refuses
+                // either way; this only avoids offering a click that is
+                // guaranteed to fail.
+                isDisabled={user.isAdmin && (user.isSelf || onlyOneAdmin)}
+              >
+                {user.isAdmin ? 'Revoke admin' : 'Make admin'}
+              </SubmitButton>
+            </form>
+          </li>
+        ))}
+      </ul>
 
       <ActionStatus state={state} />
 
       <p className="text-xs text-tertiary">
-        Site administrators govern this instance &mdash; registration, and each other. It
-        grants no access to any organization&rsquo;s projects, boards or tickets. You cannot
+        Site administrators control registration and each other. That
+        grants no access to any organization&rsquo;s projects, boards or issues. You cannot
         revoke your own access, and the last remaining administrator cannot be removed.
       </p>
     </div>
