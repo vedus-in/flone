@@ -30,6 +30,14 @@ filtering · activity feeds · websockets · realtime · drag-and-drop · admin 
 dark-mode toggle · i18n · analytics · markdown/rich text rendering · avatars · REST/JSON API ·
 route handlers (`route.ts`) · `middleware.ts` · tests beyond what is explicitly asked for.
 
+> **AMENDED 2026-12-29.** flone.run shows two plans and a beta sign-up, behind `FLONE_HOSTED`.
+> Billing itself stays out: nothing takes a payment, stores a plan or enforces a limit.
+>
+> **AMENDED 2026-12-29.** "OAuth/SSO" is narrowed: signing in with Google is built, and optional.
+> With `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` unset nothing about it is visible. No other
+> provider, no MFA. `User.passwordHash` is nullable and `User.googleId` is new. See §4.6 for the
+> two GET routes, and `src/lib/google-sign-in.ts` for which account a Google identity may open.
+>
 > **AMENDED 2026-08-17.** "File uploads" is narrowed, not removed: IMAGE attachments on issues
 > are built, everything else stays out. An image is pasted, dropped or picked into the existing
 > `<textarea>` and lands in the body as ordinary Markdown — so there is still no rich-text
@@ -614,6 +622,15 @@ want.
 > authorization walk and answers 302 to a presigned bucket URL. The only write on that path is the
 > idempotent `Session.expiresAt` extension inside `readSession()` — the carve-out the rule already
 > names, and the reason a tempting "record a view" counter must never be added here.
+
+> **AMENDED 2026-12-29.** `GET /api/auth/google` and `GET /api/auth/google/callback` are the two
+> halves of a Google sign-in, and the callback is the one deliberate exception to the binding rule:
+> a GET that creates a session, because a redirect back from Google can be nothing else. `state`
+> does the job POST does elsewhere. It must equal a value held only in the `httpOnly` cookie of the
+> browser that started the attempt, and it is cleared on first use, so a crafted or replayed link
+> signs nobody in. That cookie must stay `sameSite='lax'`: `'strict'` would strip it on the way back.
+> The way out is a link and not a form, because `form-action 'self'` also blocks a form that
+> redirects to another origin.
 
 ### 4.7 What must never be logged
 

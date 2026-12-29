@@ -1,5 +1,7 @@
 import type { Metadata } from 'next';
 
+import { isGoogleConfigured } from '@/lib/google';
+import { GOOGLE_ERRORS, type GoogleError } from '@/lib/google-sign-in';
 import { LoginForm } from './login-form';
 
 export const metadata: Metadata = {
@@ -13,6 +15,17 @@ export const metadata: Metadata = {
  * failure banner, `useState` for the controlled email -- lives in
  * `./login-form`, which is the single client module in this route.
  */
-export default function LoginPage() {
-  return <LoginForm />;
+export default async function LoginPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ error?: string | string[] }>;
+}) {
+  const { error } = await searchParams;
+  // Only a known code is shown, so a crafted link cannot put words on this page.
+  const notice =
+    typeof error === 'string' && Object.hasOwn(GOOGLE_ERRORS, error)
+      ? GOOGLE_ERRORS[error as GoogleError]
+      : undefined;
+
+  return <LoginForm google={isGoogleConfigured()} notice={notice} />;
 }

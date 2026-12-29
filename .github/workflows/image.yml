@@ -1,0 +1,36 @@
+# Publishes the web app's image, tagged with the commit it was built from. It
+# deploys nothing: the server runs whichever tag its settings name.
+#
+# Only pushes to main. A pull request never gets a token that can write packages.
+name: Image
+
+on:
+  push:
+    branches: [main]
+
+permissions: {}
+
+concurrency: image
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          platforms: linux/amd64
+          push: true
+          tags: ghcr.io/vedus-in/flone:${{ github.sha }}

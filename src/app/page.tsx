@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { ArrowRight } from '@untitledui/icons';
+import { isHosted } from '@/lib/hosted';
 import { readSession } from '@/lib/session';
 import {
   AgentsVisual,
@@ -13,6 +14,7 @@ import {
   PlanVisual,
   TrackVisual,
 } from './landing-mockups';
+import { PricingPlans } from './pricing-plans';
 
 /**
  * SPEC 5 amendment -- `/` is the public landing page. The signed-in dispatcher
@@ -31,11 +33,19 @@ import {
  */
 export const dynamic = 'force-dynamic';
 
-export const metadata: Metadata = {
-  title: { absolute: 'Flone — the kanban system for teams and agents' },
-  description:
-    'Flone is a purpose-built kanban tool for small teams and the agents working alongside them: boards, cycles, daily challenges and a first-class MCP server.',
-};
+/**
+ * Search engines may list this page on flone.run. Everything else, and every
+ * self-hosted copy, keeps the `noindex` from the root layout. The key has to be
+ * absent there: Next reads `robots: undefined` as "drop the inherited value".
+ */
+export function generateMetadata(): Metadata {
+  return {
+    title: { absolute: 'Flone — the kanban system for teams and agents' },
+    description:
+      'Flone is a purpose-built kanban tool for small teams and the agents working alongside them: boards, cycles, daily challenges and a first-class MCP server.',
+    ...(isHosted() && { robots: { index: true, follow: true } }),
+  };
+}
 
 /* Stagger per make-interfaces-feel-better: semantic chunks ~100ms apart,
    hero only — the rest of the page holds still, like the reference. */
@@ -165,6 +175,9 @@ export default async function LandingPage() {
   const session = await readSession().catch(() => null);
   if (session) redirect('/orgs');
 
+  const hosted = isHosted();
+  const signUp = hosted ? 'Join the beta' : 'Sign up';
+
   return (
     <div className="flex min-h-dvh flex-col">
       <header className="sticky top-0 z-50 border-b border-white/5 bg-primary/80 backdrop-blur-md">
@@ -174,10 +187,11 @@ export default async function LandingPage() {
             <NavLink href="#track">Track</NavLink>
             <NavLink href="#plan">Plan</NavLink>
             <NavLink href="#agents">Agents</NavLink>
+            {hosted ? <NavLink href="#pricing">Pricing</NavLink> : null}
           </nav>
           <nav aria-label="Account" className="flex items-center gap-6">
             <NavLink href="/login">Log in</NavLink>
-            <PillLink href="/register">Sign up</PillLink>
+            <PillLink href="/register">{signUp}</PillLink>
           </nav>
         </Container>
       </header>
@@ -249,7 +263,7 @@ export default async function LandingPage() {
             <div className="mt-20 grid gap-12 sm:grid-cols-3 sm:gap-0 sm:divide-x sm:divide-white/5">
               <Pillar fig="Fig 0.1" title="Purpose-built" illustration={<FigStack />}>
                 Shaped by how small teams actually ship: boards, issues and cycles — no plugin
-                marketplace, no seat-math, no admin console.
+                marketplace, no admin console.
               </Pillar>
               <Pillar fig="Fig 0.2" title="Powered by agents" illustration={<FigCubes />}>
                 Humans and agents work the same issues through the same rules. From filing a bug to
@@ -327,6 +341,21 @@ export default async function LandingPage() {
           </Container>
         </section>
 
+        {/* 4.0 Pricing, on flone.run only: a self-hosted copy has no prices. */}
+        {hosted ? (
+          <section id="pricing" className="scroll-mt-24 py-24 sm:py-32">
+            <Container>
+              <SectionHead index="4.0 Pricing" title="Free on your own, simple with a team">
+                Two plans, priced by the number of people. Agents work through a person&apos;s
+                token, so they do not count as extra people.
+              </SectionHead>
+              <div className="mt-16">
+                <PricingPlans />
+              </div>
+            </Container>
+          </section>
+        ) : null}
+
         {/* Closing CTA */}
         <section className="py-24 sm:py-32">
           <Container>
@@ -338,7 +367,7 @@ export default async function LandingPage() {
               ready.
             </p>
             <div className="mt-8 flex flex-wrap items-center gap-6">
-              <PillLink href="/register">Start your board</PillLink>
+              <PillLink href="/register">{hosted ? signUp : 'Start your board'}</PillLink>
               <NavLink href="/login">Log in</NavLink>
             </div>
           </Container>
@@ -353,7 +382,7 @@ export default async function LandingPage() {
               Log in
             </Link>
             <Link className={`${HIT} ${FOCUS} rounded-sm transition-colors hover:text-secondary`} href="/register">
-              Sign up
+              {signUp}
             </Link>
           </nav>
         </Container>

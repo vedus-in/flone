@@ -38,7 +38,8 @@ jobs:
     name: web (typecheck, checks, build)
     runs-on: ubuntu-latest
 
-    # Everything here passes without a database EXCEPT six assertions:
+    # Everything here passes without a database EXCEPT the account half of
+    # `check:google`, which skips and fails the same way, and six assertions:
     # `check:email` skips its token single-use checks when no database is
     # reachable and reports 22 instead of 28. Those six prove a one-time email
     # token cannot be spent twice, which is not a check worth having only on the

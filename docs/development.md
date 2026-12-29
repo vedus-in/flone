@@ -70,3 +70,7 @@ Register an account at `/register`, and you will be sent straight to the organiz
 | `bun run check:markdown` | Asserts what the comment renderer does with hostile input: raw HTML stays inert, `javascript:` links are dropped, relative attachment images survive. |
 | `bun run check:bucket` | Asserts the attachment path: SigV4 presigning against AWS's published test vector, the image type and size rules, the sentence an unsupported file is refused with, and that a hostile filename cannot escape its object key. Needs no bucket and no network. |
 | `bun run check:mentions` | Asserts the @mention tokenizer — who a body tags, who it must not (`dana@acme.com`, `@Dan`), and that the highlight and the email agree. |
+
+## The hosted copy
+
+flone.run is deployed separately from any self-hosted install. See [running flone.run](hosted.md).

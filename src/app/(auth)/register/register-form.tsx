@@ -5,6 +5,7 @@ import { useActionState, useState } from 'react';
 
 import { Card, Field, FormError, Input, SubmitButton } from '@/components/ui';
 import type { ActionResult } from '@/lib/result';
+import { GoogleButton } from '../google-button';
 import { register } from './actions';
 
 /**
@@ -43,7 +44,8 @@ function describedBy(...ids: Array<string | false | undefined>): string | undefi
   return present.length > 0 ? present.join(' ') : undefined;
 }
 
-export function RegisterForm() {
+/** `beta` is set on flone.run only. It changes the words, not what is submitted. */
+export function RegisterForm({ beta, google }: { beta: boolean; google: boolean }) {
   const [state, formAction] = useActionState<ActionResult | null, FormData>(register, null);
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -91,11 +93,17 @@ export function RegisterForm() {
   return (
     <Card className="gap-7 border-0 bg-transparent p-0">
       <Card.Header className="items-center gap-2 text-center">
-        <h1 className="text-xl font-semibold text-primary">Create your account</h1>
-        <Card.Description>Three fields and you are in.</Card.Description>
+        <h1 className="text-xl font-semibold text-primary">
+          {beta ? 'Join the beta' : 'Create your account'}
+        </h1>
+        <Card.Description>
+          {beta ? 'Free while Flone is in beta. No card needed.' : 'Three fields and you are in.'}
+        </Card.Description>
       </Card.Header>
 
-      <Card.Content>
+      <Card.Content className="gap-5">
+        {google && <GoogleButton />}
+
         <form action={formAction} className="flex flex-col gap-5">
           <FormError>{failure?.error}</FormError>
 
@@ -105,7 +113,8 @@ export function RegisterForm() {
               name="name"
               type="text"
               autoComplete="name"
-              autoFocus
+              // Focus would jump past the Google button above.
+              autoFocus={!google}
               required
               maxLength={80}
               value={name}
