@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef, type CSSProperties } from 'react';
+import { useEffect, useRef, type CSSProperties } from 'react';
 import { Logo } from './logo';
 import { Arrow } from './parts';
 
@@ -13,6 +13,14 @@ import { Arrow } from './parts';
 export function Menu({ links, action }: { links: Array<[label: string, href: string]>; action: string }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const close = () => dialog.current?.close();
+
+  // On a wider screen the sheet is hidden, and an open one would still hold the page.
+  useEffect(() => {
+    const wide = matchMedia('(width >= 64rem)');
+    const onChange = () => wide.matches && dialog.current?.close();
+    wide.addEventListener('change', onChange);
+    return () => wide.removeEventListener('change', onChange);
+  }, []);
 
   return (
     <div className="lg:hidden">

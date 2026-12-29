@@ -76,6 +76,15 @@ export function Keyboard() {
 
   const later = (ms: number, run: () => void) => timers.current.push(window.setTimeout(run, ms));
 
+  const rest = useCallback(() => {
+    timers.current.forEach(clearTimeout);
+    timers.current = [];
+    going.current = false;
+    setGo(false);
+    setDown([]);
+    setReading(null);
+  }, []);
+
   const show = useCallback((keys: string[], next: Reading, chord = false) => {
     timers.current.forEach(clearTimeout);
     timers.current = [];
@@ -88,18 +97,20 @@ export function Keyboard() {
       if (!chord) setGo(false);
     });
     // The app gives up on a chord too, if the second key never comes.
-    if (chord) later(4000, () => ((going.current = false), setGo(false), setReading(null)));
-  }, []);
+    if (chord) later(4000, rest);
+  }, [rest]);
 
   const press = useCallback(
     (key: string) => {
-      if (going.current && GO[key]) {
-        show(['chord', key], { keys: ['G', key.toUpperCase()], label: GO[key][1] });
+      if (going.current) {
+        // Whatever follows a G belongs to it, as in the app, whether it leads anywhere or not.
+        if (GO[key]) show(['chord', key], { keys: ['G', key.toUpperCase()], label: GO[key][1] });
+        else rest();
       } else if (PRESS[key]) {
         show([key], { keys: [key === 'enter' ? '↵' : key.toUpperCase()], label: PRESS[key][1] }, key === 'g');
       }
     },
-    [show],
+    [rest, show],
   );
 
   useEffect(() => {
@@ -128,14 +139,17 @@ export function Keyboard() {
       if (!visible.current || event.repeat || event.altKey) return;
       if (target.closest('input, textarea, select, dialog, [role="tab"]')) return;
       const key = event.key.toLowerCase();
+      if (['shift', 'control', 'meta'].includes(key)) return;
       if (event.metaKey || event.ctrlKey) {
-        if (key === 'k') show(['cmd', 'k'], MENU);
+        if (key !== 'k') return;
+        stopDemo();
+        show(['cmd', 'k'], MENU);
         return;
       }
       // Enter belongs to whatever has focus.
       if (key === 'enter' && target.closest('a, button')) return;
       stopDemo();
-      if (event.key === '?') show(['shift', '/'], HELP);
+      if (event.key === '?' && !going.current) show(['shift', '/'], HELP);
       else press(key);
     };
     const taps = () => stopDemo();
@@ -207,7 +221,7 @@ export function Keyboard() {
           )}
         </span>
       </div>
-      <ul className="sr-only">
+      <ul className="lp-spoken">
         <li>⌘ K: {MENU.label}</li>
         <li>?: {HELP.label}</li>
         {Object.entries(PRESS).map(([key, [, label]]) =>

@@ -22,6 +22,16 @@ function countAt(frame: number): [number, number, number] {
 /** Where one colour of the bar ends. */
 const share = (count: number) => `scaleX(${(count / birds.total).toFixed(4)})`;
 
+/** Puts a count on the page without rendering it again, many times a second. */
+function write(board: HTMLElement, counts: [number, number, number]) {
+  board.querySelectorAll('[data-count]').forEach((number, index) => {
+    number.textContent = String(counts[index]);
+  });
+  board.querySelectorAll<HTMLElement>('[data-bar]').forEach((bar, index) => {
+    bar.style.transform = share(index ? counts[0] : counts[0] + counts[1]);
+  });
+}
+
 /**
  * A flock of flamingos taking off, filmed from above, as a board: the birds
  * that stand are to do, the ones in the air are in progress, and the ones that
@@ -42,24 +52,29 @@ export function Flock() {
 
   useEffect(() => {
     const { saveData } = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection ?? {};
-    if (!saveData && !matchMedia('(prefers-reduced-motion: reduce)').matches) setFilm(true);
+    if (saveData) return;
+    const calm = matchMedia('(prefers-reduced-motion: reduce)');
+    const update = () => {
+      setFilm(!calm.matches);
+      if (calm.matches) setReady(false);
+    };
+    update();
+    calm.addEventListener('change', update);
+    return () => calm.removeEventListener('change', update);
   }, []);
 
   useEffect(() => {
     const player = video.current;
     const board = tally.current;
-    if (!film || !player || !board) return;
+    if (!board) return;
+    if (!film || !player) {
+      write(board, countAt(STILL));
+      return;
+    }
 
-    const numbers = [...board.querySelectorAll('[data-count]')];
-    const bars = [...board.querySelectorAll<HTMLElement>('[data-bar]')];
     let frame = 0;
     const draw = () => {
-      const counts = countAt(player.currentTime * FPS);
-      counts.forEach((count, index) => {
-        numbers[index].textContent = String(count);
-      });
-      bars[0].style.transform = share(counts[0] + counts[1]);
-      bars[1].style.transform = share(counts[0]);
+      write(board, countAt(player.currentTime * FPS));
       frame = requestAnimationFrame(draw);
     };
 

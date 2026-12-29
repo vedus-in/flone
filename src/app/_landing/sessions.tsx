@@ -208,6 +208,23 @@ export function Sessions({ sessions }: { sessions: Session[] }) {
           )}
         </div>
       </div>
+      {/* Nothing answers the list above without scripts, so the rest is written out. */}
+      <noscript>
+        <div className="lp-mono grid gap-8 border-t border-(--lp-line) p-5 md:grid-cols-2 xl:grid-cols-3">
+          {sessions.slice(1).map(({ ask, spans }) => (
+            <div key={ask}>
+              <p className="text-pretty">{ask}</p>
+              <ul className="mt-3 flex flex-col gap-1.5 text-(--lp-mute)">
+                {spans.map((span, index) => (
+                  <li key={index}>
+                    {span.tool} {span.seen}, {span.refused ? `refused: “${span.refused}”` : `${milliseconds(span.ms)} ms`}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
+        </div>
+      </noscript>
       <p className="lp-mono border-t border-(--lp-line) px-5 py-4 text-pretty text-(--lp-mute) max-md:min-h-33" aria-live="polite">
         {refused ? (
           <>

@@ -14,7 +14,7 @@ type Phase = 'armed' | 'play';
  * it to animate it back in would be a flash, not an entrance.
  *
  * In a scene, a child marked `data-trigger` is what has to be visible: half of
- * it, so it must be shorter than twice the smallest screen and not cropped.
+ * it, or as much of it as fills half the screen.
  */
 export function InView({
   as = 'reveal',
@@ -41,16 +41,16 @@ export function InView({
       (entries) => {
         // The ratio and not `isIntersecting`, which some browsers already
         // report as true for a sliver below the threshold.
-        const { intersectionRatio } = entries[entries.length - 1];
+        const { intersectionRatio, intersectionRect } = entries[entries.length - 1];
         if (intersectionRatio === 0) {
           armed = true;
           setPhase('armed');
-        } else if (intersectionRatio >= threshold) {
+        } else if (intersectionRatio >= threshold || intersectionRect.height >= innerHeight * threshold) {
           if (armed) setPhase('play');
           observer.disconnect();
         }
       },
-      { threshold },
+      { threshold: [0, 0.05, 0.1, 0.2, 0.3, 0.4, 0.5].filter((step) => step <= threshold) },
     );
     // A reveal hides all of itself, so its own edge is what counts.
     observer.observe((as === 'scene' && element.querySelector('[data-trigger]')) || element);

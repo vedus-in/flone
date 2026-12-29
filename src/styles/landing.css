@@ -593,6 +593,28 @@ html:has([data-landing]) body {
         margin-right: 0.35rem;
     }
 
+    /* Every shortcut in words: for a screen reader, and for a page without scripts,
+       where the keys cannot answer. */
+    .lp-spoken {
+        columns: 15rem;
+        margin-top: 1.5rem;
+        font-size: 1rem;
+        line-height: 1.75rem;
+        color: var(--lp-soft);
+    }
+
+    @media (scripting: enabled) {
+        .lp-spoken {
+            position: absolute;
+            overflow: hidden;
+            width: 1px;
+            height: 1px;
+            margin: -1px;
+            clip-path: inset(50%);
+            white-space: nowrap;
+        }
+    }
+
     /* --- Menu -------------------------------------------------------------------- */
 
     .lp-menu {
