@@ -1,12 +1,17 @@
 import Link from 'next/link';
 import { Role } from '@prisma/client';
-import { ChevronDown } from '@untitledui/icons';
 import { prisma } from '@/lib/db';
 import { atLeast, loadPage, requireOrgBySlug, visibleProject, workspacePath } from '@/lib/authz';
 import { WORKSPACE_ORDER } from '@/lib/validation';
-import { IconPlus, IconWorkspaces } from '@/components/icons';
+import { IconFolder, IconPlus, IconWorkspaces } from '@/components/icons';
 import { PAGE_BAR_ACTION, PageBar } from '@/components/page-bar';
-import { Card, EmptyState, Field, Input, SubmitButton } from '@/components/ui';
+import {
+  DialogActions,
+  DialogTriggerButton,
+  DialogTriggerSolid,
+  PageDialog,
+} from '@/components/page-dialog';
+import { EmptyState, Field, Input, SubmitButton } from '@/components/ui';
 import { ActionForm } from '../../action-form';
 import { createWorkspace, moveWorkspace } from './actions';
 
@@ -23,20 +28,6 @@ import { createWorkspace, moveWorkspace } from './actions';
  */
 const ROW =
   'grid grid-cols-[minmax(0,1fr)_4.5rem] items-center gap-3 sm:grid-cols-[minmax(0,1fr)_8rem_4.5rem]';
-
-function WorkspaceIcon() {
-  return (
-    <svg viewBox="0 0 16 16" fill="none" aria-hidden="true" className="size-4 shrink-0 text-tertiary">
-      <path
-        d="M2.25 5.25A1.5 1.5 0 0 1 3.75 3.75h2.19c.4 0 .78.16 1.06.44l.81.81h4.44a1.5 1.5 0 0 1 1.5 1.5v5.25a1.5 1.5 0 0 1-1.5 1.5h-8.5a1.5 1.5 0 0 1-1.5-1.5z"
-        stroke="currentColor"
-        strokeWidth="1.5"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
-  );
-}
 
 /**
  * Two buttons rather than drag-and-drop, the same call the workflow-state list
@@ -123,151 +114,140 @@ export default async function OrganizationPage({
         crumbs={[{ label: 'Workspaces', icon: <IconWorkspaces className="size-3.5 text-tertiary" /> }]}
         actions={
           canManage ? (
-            <a href="#new-workspace" className={PAGE_BAR_ACTION}>
+            <DialogTriggerButton name="new-workspace" className={PAGE_BAR_ACTION}>
               <IconPlus className="size-3.5" />
               New workspace
-            </a>
+            </DialogTriggerButton>
           ) : null
         }
       />
-      <div className="flex flex-col gap-6 pb-8">
+      {empty ? (
+        <EmptyState
+          icon={<IconWorkspaces className="size-5" />}
+          title="No workspaces yet"
+          description={
+            canManage
+              ? 'A workspace groups related projects. Create the first one to get going.'
+              : 'Ask an owner or admin to create one.'
+          }
+        >
+          {canManage ? (
+            <DialogTriggerSolid name="new-workspace">New workspace</DialogTriggerSolid>
+          ) : null}
+        </EmptyState>
+      ) : (
+        <section className="flex flex-col" aria-label="Workspaces">
+          <div
+            className={`${ROW} h-9 border-b border-tertiary px-4.5 text-xs text-tertiary`}
+            aria-hidden="true"
+          >
+            <span>Name</span>
+            <span className="hidden sm:block">URL</span>
+            <span className="text-end">Projects</span>
+          </div>
 
-        {empty ? (
-          <EmptyState
-            title="No workspaces yet"
-            description={
-              canManage
-                ? 'A workspace groups related projects. Create the first one below.'
-                : 'Ask an owner or admin to create one.'
-            }
-          />
-        ) : (
-          <section className="flex flex-col" aria-label="Workspaces">
-            <div
-              className={`${ROW} h-9 border-b border-tertiary px-4.5 text-xs text-tertiary`}
-              aria-hidden="true"
-            >
-              <span>Name</span>
-              <span className="hidden sm:block">URL</span>
-              <span className="text-end">Projects</span>
-            </div>
-
-            <ul className="flex flex-col">
-              {workspaces.map((workspace, index) => (
-                <li
-                  key={workspace.id}
-                  /* The name link's `::after` covers the row, so the whole row is
-                     one link -- one tab stop, one accessible name. */
-                  className={`${ROW} relative h-11 px-4.5 text-sm transition-colors hover:bg-secondary has-[a:focus-visible]:outline-2 has-[a:focus-visible]:-outline-offset-2 has-[a:focus-visible]:outline-focus-ring`}
-                >
-                  <span className="flex min-w-0 items-center gap-2">
-                    {canManage ? (
-                      <span className="relative z-10 flex shrink-0 flex-col">
-                        <MoveButton
-                          orgSlug={ctx.org.slug}
-                          workspaceId={workspace.id}
-                          direction="up"
-                          disabled={index === 0}
-                          name={workspace.name}
-                        />
-                        <MoveButton
-                          orgSlug={ctx.org.slug}
-                          workspaceId={workspace.id}
-                          direction="down"
-                          disabled={index === workspaces.length - 1}
-                          name={workspace.name}
-                        />
-                      </span>
-                    ) : null}
-                    <WorkspaceIcon />
-                    <Link
-                      href={workspacePath(ctx.org, workspace)}
-                      className="truncate font-medium text-primary no-underline outline-none after:absolute after:inset-0 after:content-['']"
-                    >
-                      {workspace.name}
-                    </Link>
-                  </span>
-                  <span className="hidden truncate font-mono text-xs text-tertiary sm:block">
-                    /{workspace.slug}
-                  </span>
-                  <span className="text-end text-xs text-tertiary tabular-nums">
-                    {workspace.projects.length}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          </section>
-        )}
-
-        {/* Empty states never dangle an action the viewer's role cannot perform.
-            The action re-checks the role regardless (SPEC 5). */}
-        {canManage ? (
-          <section id="new-workspace" aria-labelledby="new-workspace-heading" className="mx-auto w-full max-w-3xl px-4 sm:px-6">
-            <Card className="gap-0 p-0">
-              <details className="group" open={empty}>
-                <summary
-                  id="new-workspace-heading"
-                  className="flex cursor-pointer list-none items-center justify-between gap-3 rounded-lg px-5 py-4 text-sm font-medium text-primary"
-                >
-                  New workspace
-                  <ChevronDown
-                    aria-hidden="true"
-                    className="size-4 transition-transform duration-100 group-open:rotate-180"
-                  />
-                </summary>
-                <div className="px-5 pb-5">
-                  <ActionForm
-                    action={createWorkspace}
-                    className="flex flex-col gap-5"
-                    aria-label="New workspace"
-                  >
-                    <input type="hidden" name="orgSlug" value={ctx.org.slug} />
-
-                    <Field htmlFor="workspace-name" label="Name">
-                      <Input
-                        id="workspace-name"
-                        name="name"
-                        required
-                        maxLength={60}
-                        autoComplete="off"
-                        autoFocus={empty}
-                        placeholder="Platform"
+          <ul className="flex flex-col">
+            {workspaces.map((workspace, index) => (
+              <li
+                key={workspace.id}
+                /* The name link's `::after` covers the row, so the whole row is
+                   one link -- one tab stop, one accessible name. */
+                className={`${ROW} relative h-11 px-4.5 text-sm transition-colors hover:bg-secondary has-[a:focus-visible]:outline-2 has-[a:focus-visible]:-outline-offset-2 has-[a:focus-visible]:outline-focus-ring`}
+              >
+                <span className="flex min-w-0 items-center gap-2">
+                  {canManage ? (
+                    <span className="relative z-10 flex shrink-0 flex-col">
+                      <MoveButton
+                        orgSlug={ctx.org.slug}
+                        workspaceId={workspace.id}
+                        direction="up"
+                        disabled={index === 0}
+                        name={workspace.name}
                       />
-                    </Field>
+                      <MoveButton
+                        orgSlug={ctx.org.slug}
+                        workspaceId={workspace.id}
+                        direction="down"
+                        disabled={index === workspaces.length - 1}
+                        name={workspace.name}
+                      />
+                    </span>
+                  ) : null}
+                  <IconFolder className="text-tertiary" />
+                  <Link
+                    href={workspacePath(ctx.org, workspace)}
+                    className="truncate font-medium text-primary no-underline outline-none after:absolute after:inset-0 after:content-['']"
+                  >
+                    {workspace.name}
+                  </Link>
+                </span>
+                <span className="hidden truncate font-mono text-xs text-tertiary sm:block">
+                  /{workspace.slug}
+                </span>
+                <span className="text-end text-xs text-tertiary tabular-nums">
+                  {workspace.projects.length}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
-                    <details className="group/adv">
-                      <summary className="cursor-pointer list-none text-xs text-tertiary">
-                        Advanced: choose a URL
-                      </summary>
-                      <div className="pt-3">
-                        <Field
-                          htmlFor="workspace-slug"
-                          label="URL"
-                          hint={`/orgs/${ctx.org.slug}/…  Derived from the name if blank.`}
-                        >
-                          <Input
-                            id="workspace-slug"
-                            name="slug"
-                            maxLength={40}
-                            pattern="[a-z0-9][a-z0-9-]{0,38}[a-z0-9]"
-                            autoComplete="off"
-                            placeholder="platform"
-                            spellCheck={false}
-                          />
-                        </Field>
-                      </div>
-                    </details>
+      {/* The action re-checks the role regardless (SPEC 5). */}
+      {canManage ? (
+        <PageDialog
+          name="new-workspace"
+          title="New workspace"
+          description="A named group of projects in the sidebar."
+        >
+          <ActionForm
+            action={createWorkspace}
+            className="flex flex-col gap-5"
+            aria-label="New workspace"
+          >
+            <input type="hidden" name="orgSlug" value={ctx.org.slug} />
 
-                    <div className="flex flex-wrap items-center gap-2">
-                      <SubmitButton pendingLabel="Creating...">Create workspace</SubmitButton>
-                    </div>
-                  </ActionForm>
-                </div>
-              </details>
-            </Card>
-          </section>
-        ) : null}
-    </div>
+            <Field htmlFor="workspace-name" label="Name">
+              <Input
+                id="workspace-name"
+                name="name"
+                required
+                maxLength={60}
+                autoComplete="off"
+                autoFocus
+                placeholder="Platform"
+              />
+            </Field>
+
+            <Field
+              htmlFor="workspace-slug"
+              label={
+                <>
+                  URL <span className="font-normal text-tertiary">(optional)</span>
+                </>
+              }
+              hint={`Shown after /orgs/${ctx.org.slug}/. Made from the name if you leave it blank.`}
+            >
+              <Input
+                id="workspace-slug"
+                name="slug"
+                maxLength={40}
+                pattern="[a-z0-9][a-z0-9-]{0,38}[a-z0-9]"
+                title="2 to 40 lowercase letters, numbers or dashes"
+                autoComplete="off"
+                placeholder="platform"
+                spellCheck={false}
+              />
+            </Field>
+
+            <DialogActions>
+              <SubmitButton pendingLabel="Creating...">
+                Create workspace
+              </SubmitButton>
+            </DialogActions>
+          </ActionForm>
+        </PageDialog>
+      ) : null}
     </>
   );
 }

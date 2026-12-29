@@ -22,17 +22,17 @@ export default async function NewOrganizationPage() {
       <PageBar crumbs={[{ label: 'New organization' }]} />
       <PageBody width="narrow" className="flex flex-col gap-6">
         <header className="flex flex-col gap-2">
-          <h2 className="text-xl font-semibold tracking-tight text-primary">
-            {firstRun ? "Let's set up your workspace" : 'New organization'}
+          <h2 className="text-xl font-semibold text-primary">
+            {firstRun ? "Let's set up your organization" : 'New organization'}
           </h2>
           <p className="text-sm text-tertiary">
             {firstRun
               ? 'An organization holds your projects, boards and teammates. You can create more later.'
-              : 'Organizations are separate workspaces. Nothing is shared between them.'}
+              : 'Each one has its own people and projects. Nothing is shared between them.'}
           </p>
         </header>
 
-        <Card className="p-6">
+        <Card>
           <ActionForm
             action={createOrganization}
             className="flex flex-col gap-5"
@@ -58,7 +58,7 @@ export default async function NewOrganizationPage() {
             {/* Native `<details>`: Untitled UI ships no disclosure, and the browser
                 already does the state, the keyboard and the ARIA for free. */}
             <details className="group">
-              <summary className="flex cursor-pointer list-none items-center justify-between gap-2 rounded-lg text-sm font-medium text-tertiary transition-colors hover:text-primary">
+              <summary className="flex cursor-pointer list-none items-center justify-between gap-2 rounded-md text-sm font-medium text-tertiary outline-focus-ring transition-colors hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2">
                 Choose the URL yourself
                 <ChevronDown
                   aria-hidden="true"
