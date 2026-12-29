@@ -349,7 +349,7 @@ export default async function OrganizationSettingsPage({
                 <input type="hidden" name="orgSlug" value={ctx.org.slug} />
                 <span
                   aria-hidden="true"
-                  className="grid size-6 shrink-0 place-items-center rounded-full border border-dashed border-secondary text-tertiary"
+                  className="me-1 grid size-6 shrink-0 place-items-center rounded-full border border-dashed border-secondary text-tertiary"
                 >
                   <Plus className="size-3.5" />
                 </span>
@@ -373,7 +373,7 @@ export default async function OrganizationSettingsPage({
                   id="member-role"
                   name="role"
                   defaultValue={Role.MEMBER}
-                  className="w-32"
+                  className="w-32 max-sm:ms-9"
                 >
                   <option value={Role.MEMBER}>{ROLE_LABEL.MEMBER}</option>
                   <option value={Role.ADMIN}>{ROLE_LABEL.ADMIN}</option>

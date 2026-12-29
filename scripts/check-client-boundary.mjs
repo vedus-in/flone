@@ -14,7 +14,7 @@
  * /tokens and /orgs/[orgSlug]/settings shipped broken.
  *
  * The fix is always the same: do the property access inside a client module and
- * re-export each part as its own named export. See `src/components/table.tsx`.
+ * re-export each part as its own named export. See `src/components/button-link.tsx`.
  *
  * Run: `bun run check:boundary`
  */
@@ -101,5 +101,5 @@ for (const { file, name, spec, hits } of violations) {
   console.error(`      ${name} (from ${spec}) → ${hits.join(', ')}`);
 }
 console.error('\nThese read as `undefined` at render. Flatten the parts into named');
-console.error('exports from a client module — see src/components/table.tsx.');
+console.error('exports from a client module — see src/components/button-link.tsx.');
 process.exit(1);

@@ -62,11 +62,6 @@ export function SettingsSelect({
  * from a list of words and found out what it looked like after saving. These
  * are the colours themselves, at a 32px target, with the chosen one ringed
  * rather than merely tinted so it survives a glance.
- *
- * ponytail: a radio group is one of the two things `ActionForm`'s restore does
- * not reach on a failed submit (`form.elements.namedItem` hands back a
- * RadioNodeList, not an element). The name and type it sits next to do restore.
- * Worth wiring up only if colour ever becomes rejectable on its own.
  */
 export function ColorSwatches({
   name,

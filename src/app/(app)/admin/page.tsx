@@ -4,7 +4,7 @@ import { prisma } from '@/lib/db';
 import { getAppSettings } from '@/lib/settings';
 import { PageBar, PageBody } from '@/components/page-bar';
 import { Card, PageHeader } from '@/components/ui';
-import { RegistrationControl, UserAdminTable, type AdminUserRow } from './admin-controls';
+import { RegistrationControl, UserAdminList, type AdminUserRow } from './admin-controls';
 
 /**
  * Site administration.
@@ -104,7 +104,7 @@ export default async function AdminPage() {
             </Card.Description>
           </Card.Header>
           <Card.Content>
-            <UserAdminTable users={users} adminCount={adminCount} />
+            <UserAdminList users={users} adminCount={adminCount} />
           </Card.Content>
           {truncated ? (
             <Card.Footer>
