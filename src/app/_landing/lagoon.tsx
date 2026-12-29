@@ -177,19 +177,19 @@ export function Lagoon() {
           <path d={BIRD.wing} fill="var(--lp-wing)" />
         </g>
       </svg>
-      <ul
+      <div
         role="img"
         aria-label="An example. Cards drift from Todo to Done past a flamingo, which touches one at a time."
       >
         {CARDS.map(([id, task, who], index) => {
           const at = position(index, 0);
           return (
-            <li key={id} data-card data-state={stateAt(at)} className="lp-float" style={{ '--at': at, '--bob': bobAt(index, 0) } as CSSProperties}>
+            <div key={id} data-card data-state={stateAt(at)} className="lp-float" style={{ '--at': at, '--bob': bobAt(index, 0) } as CSSProperties}>
               <Ticket id={id} task={task} who={who} state={stateAt(at)} />
-            </li>
+            </div>
           );
         })}
-      </ul>
+      </div>
       <div aria-hidden="true" className="lp-water" />
       <div aria-hidden="true" className="lp-deep" />
       <div aria-hidden="true" className="lp-ring" />
