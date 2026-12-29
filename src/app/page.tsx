@@ -40,11 +40,19 @@ import { PricingPlans } from './pricing-plans';
  */
 export const dynamic = 'force-dynamic';
 
-export const metadata: Metadata = {
-  title: { absolute: 'Flone — the kanban system for teams and agents' },
-  description:
-    'Flone is a purpose-built kanban tool for small teams and the agents working alongside them: boards, cycles, daily challenges and a first-class MCP server.',
-};
+/**
+ * Search engines may list this page on flone.run. Everything else, and every
+ * self-hosted copy, keeps the `noindex` from the root layout. The key has to be
+ * absent there: Next reads `robots: undefined` as "drop the inherited value".
+ */
+export function generateMetadata(): Metadata {
+  return {
+    title: { absolute: 'Flone — the kanban system for teams and agents' },
+    description:
+      'Flone is a purpose-built kanban tool for small teams and the agents working alongside them: boards, cycles, daily challenges and a first-class MCP server.',
+    ...(isHosted() && { robots: { index: true, follow: true } }),
+  };
+}
 
 /** The display cut of the app's own typeface, for this page's headings only. */
 const display = Inter({
