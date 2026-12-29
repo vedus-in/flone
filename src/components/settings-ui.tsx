@@ -1,6 +1,7 @@
 import type { ReactNode, SelectHTMLAttributes } from 'react';
 import { ChevronDown, DotsVertical, InfoCircle } from '@untitledui/icons';
 
+import { DetailsMenu } from '@/components/details-menu';
 import { COLOR_TOKENS, colorClass } from '@/lib/model';
 import { cx } from '@/lib/utils/cx';
 
@@ -71,13 +72,15 @@ export function ColorSwatches({
   name,
   defaultValue,
   label = 'Colour',
+  className,
 }: {
   name: string;
   defaultValue: string;
   label?: string;
+  className?: string;
 }) {
   return (
-    <fieldset className="flex shrink-0 items-center">
+    <fieldset className={cx('flex shrink-0 items-center', className)}>
       <legend className="visually-hidden">{label}</legend>
       {COLOR_TOKENS.map((token) => (
         <label
@@ -134,7 +137,7 @@ export function Switch({
   'aria-describedby'?: string;
 }) {
   return (
-    <label className="relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center">
+    <label className="relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center">
       <input
         id={id}
         type="checkbox"
@@ -147,11 +150,11 @@ export function Switch({
       />
       <span
         aria-hidden="true"
-        className="h-6 w-11 rounded-full bg-quaternary ring-1 ring-secondary transition-colors duration-100 peer-checked:bg-brand-solid peer-checked:ring-transparent peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-focus-ring"
+        className="h-5 w-9 rounded-full bg-quaternary ring-1 ring-secondary transition-colors duration-100 peer-checked:bg-brand-solid peer-checked:ring-transparent peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-focus-ring"
       />
       <span
         aria-hidden="true"
-        className="pointer-events-none absolute start-0.5 size-5 rounded-full bg-white shadow-sm transition-transform duration-100 peer-checked:translate-x-5"
+        className="pointer-events-none absolute start-0.5 size-4 rounded-full bg-white shadow-sm transition-transform duration-100 peer-checked:translate-x-4"
       />
     </label>
   );
@@ -178,6 +181,10 @@ export function InfoNote({ children }: { children: ReactNode }) {
  */
 export const ROW_CLASS =
   'flex flex-wrap items-center gap-2 rounded-lg border border-secondary bg-secondary_subtle px-3 py-2';
+
+/** The text input inside one of those lines, the same box as `SettingsSelect`. */
+export const ROW_INPUT_CLASS =
+  'h-8 min-w-0 rounded-md border border-primary bg-secondary_subtle px-2.5 text-sm text-primary outline-focus-ring placeholder:text-placeholder focus-visible:outline-2 focus-visible:outline-offset-1';
 
 /**
  * The same line, dashed, for the row that creates a new one. A class rather
@@ -222,12 +229,12 @@ export function DangerZone({
   children: ReactNode;
 }) {
   return (
-    <div className="flex flex-col gap-3 rounded-lg border border-error_subtle/60 bg-secondary_subtle p-5">
+    <div className="flex flex-col gap-3 rounded-lg border border-secondary bg-secondary_subtle p-5">
       <h2 id={id} className="text-sm font-medium text-error-primary">
         {title}
       </h2>
       <p className="max-w-prose text-sm text-tertiary">{description}</p>
-      <details className="group flex flex-col gap-4">
+      <details className="group">
         <summary className="flex w-fit cursor-pointer list-none items-center gap-2 rounded-md border border-error_subtle px-3 py-1.5 text-sm font-medium text-error-primary transition-colors outline-focus-ring hover:bg-error-primary focus-visible:outline-2 focus-visible:outline-offset-2">
           {buttonLabel}
           <ChevronDown
@@ -260,11 +267,10 @@ export function initials(name: string): string {
 /**
  * The per-row overflow menu, and the confirm step for whatever is inside it.
  *
- * A `<details>` rather than a listbox: it is the third disclosure on these pages
- * and, like the other two, it ships no client JavaScript and works before
- * hydration. The shared `name` makes the group exclusive -- opening one row's
- * menu closes every other one -- which is the single behaviour a plain
- * `<details>` does not give a menu for free.
+ * A `<details>` rather than a listbox: what is inside it is forms, not options,
+ * and it opens before hydration. The shared `name` makes the group exclusive --
+ * opening one row's menu closes every other one -- and `DetailsMenu` closes it
+ * on a press outside or Escape.
  *
  * Being two clicks from a destructive submit IS the confirm: the panel says what
  * the action does before it offers the button, so nothing irreversible sits
@@ -274,7 +280,7 @@ export function initials(name: string): string {
  */
 export function RowMenu({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <details name="settings-row-menu" className="relative shrink-0">
+    <DetailsMenu name="settings-row-menu" className="relative shrink-0">
       <summary
         aria-label={label}
         className="grid size-7 cursor-pointer list-none place-items-center rounded-md text-tertiary transition-colors outline-focus-ring hover:bg-tertiary hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-1"
@@ -284,7 +290,7 @@ export function RowMenu({ label, children }: { label: string; children: ReactNod
       <div className="absolute end-0 z-10 mt-1 flex w-64 flex-col gap-3 rounded-lg border border-secondary_alt bg-elevated p-3 text-start shadow-lg">
         {children}
       </div>
-    </details>
+    </DetailsMenu>
   );
 }
 
@@ -295,7 +301,7 @@ export function MenuNote({ children }: { children: ReactNode }) {
 
 /** Full-width submits inside a `RowMenu`. Plain buttons: one click, then a revalidate. */
 export const MENU_ITEM_CLASS =
-  'w-full rounded-lg border border-secondary px-3 py-1.5 text-sm font-medium text-primary transition-colors outline-focus-ring hover:bg-primary_hover focus-visible:outline-2 focus-visible:outline-offset-1';
+  'h-8 w-full rounded-md border border-primary px-3 text-sm font-medium text-primary transition-colors outline-focus-ring hover:bg-elevated_hover focus-visible:outline-2 focus-visible:outline-offset-1';
 
 export const MENU_DANGER_CLASS =
-  'w-full rounded-lg border border-error px-3 py-1.5 text-sm font-semibold text-error-primary transition-colors outline-focus-ring hover:bg-error-primary focus-visible:outline-2 focus-visible:outline-offset-1';
+  'h-8 w-full rounded-md border border-error_subtle px-3 text-sm font-medium text-error-primary transition-colors outline-focus-ring hover:bg-error-primary focus-visible:outline-2 focus-visible:outline-offset-1';

@@ -1,6 +1,14 @@
 'use client';
 
-import { useActionState, useEffect, useRef, type ChangeEvent, type ReactNode } from 'react';
+import {
+  useActionState,
+  useContext,
+  useEffect,
+  useRef,
+  type ChangeEvent,
+  type ReactNode,
+} from 'react';
+import { DismissContext } from '@/components/dismiss-context';
 import type { ActionResult } from '@/lib/result';
 
 /**
@@ -40,6 +48,8 @@ type Props = {
   className?: string;
   /** Clear the fields and refocus the first one when the action returns `ok`. */
   resetOnSuccess?: boolean;
+  /** Close the dialog or menu this form sits in when the action returns `ok`. */
+  dismissOnSuccess?: boolean;
   /**
    * Submit on change instead of on a button: typing is debounced, picking from
    * a select or flipping a switch is immediate. The form's own constraints are
@@ -63,6 +73,7 @@ export function ActionForm({
   children,
   className,
   resetOnSuccess = false,
+  dismissOnSuccess = false,
   autosave = false,
   saveHint,
   'aria-label': ariaLabel,
@@ -71,6 +82,7 @@ export function ActionForm({
     action,
     null,
   );
+  const dismiss = useContext(DismissContext);
   const formRef = useRef<HTMLFormElement>(null);
   const submitted = useRef<Array<[string, string]> | null>(null);
   const debounce = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -108,7 +120,14 @@ export function ActionForm({
         field.value = value;
       }
     }
-  }, [state]);
+    // Not when autosaving: there the reset is right, a refused switch goes back.
+    if (autosave) return;
+    for (const field of form.elements) {
+      if (field instanceof HTMLInputElement && (field.type === 'checkbox' || field.type === 'radio')) {
+        field.checked = snapshot.some(([name, value]) => name === field.name && value === field.value);
+      }
+    }
+  }, [state, autosave]);
 
   useEffect(() => {
     if (!resetOnSuccess || !state || !state.ok) return;
@@ -120,6 +139,10 @@ export function ActionForm({
     );
     first?.focus();
   }, [state, resetOnSuccess]);
+
+  useEffect(() => {
+    if (dismissOnSuccess && state?.ok) dismiss?.();
+  }, [state, dismissOnSuccess, dismiss]);
 
   /**
    * One `change` listener on the form rather than a handler per control: the
@@ -151,8 +174,11 @@ export function ActionForm({
     if (debounce.current) clearTimeout(debounce.current);
   }, []);
 
+  // An action that rejects one field usually repeats its message as the summary.
   const fieldErrors =
-    state && !state.ok && state.fieldErrors ? Object.entries(state.fieldErrors) : [];
+    state && !state.ok && state.fieldErrors
+      ? Object.entries(state.fieldErrors).filter(([, message]) => message !== state.error)
+      : [];
 
   return (
     <form

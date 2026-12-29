@@ -17,7 +17,13 @@ import { Table } from '@/components/application/table/table';
  * each part becomes its own export with its own client reference. Server
  * Components import the flat names and never dot into the namespace.
  *
- * Same hazard, same rule, elsewhere in this app: `ButtonLink` and `EmptyState`.
+ * Same hazard, same rule, elsewhere in this app: `ButtonLink`.
+ *
+ * RENDER THE ROWS FROM A CLIENT COMPONENT. React Aria builds a table's rows into
+ * a collection in one synchronous pass on the server. Rows passed in as JSX by a
+ * Server Component arrive in chunks once the page is large enough, so the pass
+ * misses the later ones: the HTML goes out without them and hydration fails
+ * (#418). A Server Component that needs a list renders plain rows instead.
  */
 export const TableRoot = Table;
 export const TableHeader = Table.Header;

@@ -82,11 +82,11 @@ export const CHALLENGE_COLUMNS: readonly ChallengeColumn[] = [
   },
   {
     id: 'completed',
-    name: 'Completed',
+    name: 'Clear',
     color: 'brand',
     admits: [],
     sets: null,
-    hint: 'Drop to clear from this board',
+    hint: 'Drop here to take it off this board',
   },
 ] as const;
 

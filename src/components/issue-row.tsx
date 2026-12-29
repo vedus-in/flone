@@ -280,12 +280,25 @@ export function Assignee({
  * Columns, left to right, at Linear's offsets: priority, a fixed-width key so
  * every identifier lines up down the page, status, then the title. Only the
  * title track is allowed to shrink.
+ *
+ * The chips answer to the width of the ROW, not the window: the same row sits
+ * beside a 300px panel on a project's home, and there the board and cycle give
+ * way before the title does.
  */
-export function IssueRowView({ row, action }: { row: IssueRow; action?: React.ReactNode }) {
+export function IssueRowView({
+  row,
+  action,
+  hideCycle = false,
+}: {
+  row: IssueRow;
+  action?: React.ReactNode;
+  /** For a list that is already one cycle's, where the chip says nothing. */
+  hideCycle?: boolean;
+}) {
   return (
     <div
       className={cx(
-        'group/row relative mx-2 flex h-11 items-center gap-2 rounded-md ps-[31px] pe-[19px] transition-colors hover:bg-secondary',
+        'group/row @container/row relative mx-2 flex h-11 items-center gap-2 rounded-md ps-3 pe-2.5 transition-colors hover:bg-secondary sm:ps-[31px]',
         // The keyboard position in the list: the row lights up, and an inset
         // ring makes it unmistakable for anyone who cannot see the wash.
         'has-[[data-row-link]:focus-visible]:bg-secondary has-[[data-row-link]:focus-visible]:ring-1 has-[[data-row-link]:focus-visible]:ring-focus-ring/60 has-[[data-row-link]:focus-visible]:ring-inset',
@@ -318,7 +331,7 @@ export function IssueRowView({ row, action }: { row: IssueRow; action?: React.Re
         ) : null}
       </span>
 
-      <div className="hidden shrink-0 items-center gap-1.5 md:flex">
+      <div className="hidden shrink-0 items-center gap-1.5 @2xl/row:flex">
         {row.childProgress ? (
           <ProgressPie done={row.childProgress.done} total={row.childProgress.total} />
         ) : null}
@@ -333,21 +346,21 @@ export function IssueRowView({ row, action }: { row: IssueRow; action?: React.Re
         ) : null}
 
         {row.board ? (
-          <Link href={row.board.href} title={row.board.name} className={cx(CHIP, 'no-underline hover:text-secondary')}>
+          <Link href={row.board.href} title={row.board.name} className={cx(CHIP, 'hidden no-underline hover:text-secondary @4xl/row:flex')}>
             <span aria-hidden="true" className={cx('size-2 shrink-0 rounded-[2px]', colorClass(row.board.color).dot)} />
             <span className="truncate">{row.board.name}</span>
           </Link>
         ) : null}
 
-        {row.cycleNumber !== null ? (
-          <span title={`Cycle ${row.cycleNumber}`} className={cx(CHIP, 'tabular-nums')}>
+        {row.cycleNumber !== null && !hideCycle ? (
+          <span title={`Cycle ${row.cycleNumber}`} className={cx(CHIP, 'hidden tabular-nums @4xl/row:flex')}>
             <IconCycle className="size-3.5" />
             {row.cycleNumber}
           </span>
         ) : null}
 
         {row.commentCount > 0 ? (
-          <span title={`${row.commentCount} comments`} className={cx(CHIP, 'tabular-nums')}>
+          <span title={`${row.commentCount} ${row.commentCount === 1 ? 'comment' : 'comments'}`} className={cx(CHIP, 'tabular-nums')}>
             <IconComment className="size-3.5" />
             {row.commentCount}
           </span>
@@ -368,14 +381,20 @@ export function IssueRowView({ row, action }: { row: IssueRow; action?: React.Re
         <Assignee name={row.assigneeName} />
       </span>
 
-      <span className="hidden w-12 shrink-0 text-right text-xs text-tertiary tabular-nums sm:block">
+      {/* The date gives its place to the row's menu on hover. Where there is no
+          hover the menu is the only way in, so it stays, beside the date. */}
+      <span
+        className={cx(
+          'hidden w-12 shrink-0 text-right text-xs text-tertiary tabular-nums sm:block',
+          action &&
+            '[@media(hover:hover)]:group-focus-within/row:opacity-0 [@media(hover:hover)]:group-hover/row:opacity-0 [@media(hover:hover)]:group-has-[[data-popup-open]]/row:opacity-0',
+        )}
+      >
         {row.updatedLabel}
       </span>
 
       {action ? (
-        // Hidden until hover only where there IS hover; on touch it is the
-        // only way into the menu, so it stays.
-        <span className="relative z-10 -me-2 flex shrink-0 transition-opacity focus-within:opacity-100 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover/row:opacity-100 [@media(hover:hover)]:has-[[data-popup-open]]:opacity-100">
+        <span className="relative z-10 -me-1.5 flex shrink-0 [@media(hover:hover)]:absolute [@media(hover:hover)]:end-3 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-focus-within/row:opacity-100 [@media(hover:hover)]:group-hover/row:opacity-100 [@media(hover:hover)]:has-[[data-popup-open]]:opacity-100">
           {action}
         </span>
       ) : null}
@@ -403,11 +422,13 @@ export function IssueGroupView({
   group,
   action,
   renderAction,
+  hideCycle,
 }: {
   group: IssueGroup;
   /** Rendered in the group header, e.g. a "new issue in this state" button. */
   action?: React.ReactNode;
   renderAction?: (row: IssueRow) => React.ReactNode;
+  hideCycle?: boolean;
 }) {
   return (
     <details open className="group/details">
@@ -425,7 +446,7 @@ export function IssueGroupView({
       </summary>
       <div className="flex flex-col gap-px py-px">
         {group.issues.map((row) => (
-          <IssueRowView key={row.id} row={row} action={renderAction?.(row)} />
+          <IssueRowView key={row.id} row={row} action={renderAction?.(row)} hideCycle={hideCycle} />
         ))}
       </div>
     </details>
@@ -437,14 +458,21 @@ export function IssueListView({
   emptyMessage = 'Nothing here.',
   renderAction,
   renderGroupAction,
+  hideCycle,
 }: {
   groups: IssueGroup[];
-  emptyMessage?: string;
+  /** A line of text, or an `EmptyState` where the page has more to say. */
+  emptyMessage?: React.ReactNode;
   renderAction?: (row: IssueRow) => React.ReactNode;
   renderGroupAction?: (group: IssueGroup) => React.ReactNode;
+  hideCycle?: boolean;
 }) {
   if (groups.length === 0) {
-    return <p className="px-4.5 py-12 text-center text-sm text-tertiary">{emptyMessage}</p>;
+    return typeof emptyMessage === 'string' ? (
+      <p className="px-4.5 py-12 text-center text-sm text-tertiary">{emptyMessage}</p>
+    ) : (
+      emptyMessage
+    );
   }
 
   return (
@@ -455,6 +483,7 @@ export function IssueListView({
           group={group}
           renderAction={renderAction}
           action={renderGroupAction?.(group)}
+          hideCycle={hideCycle}
         />
       ))}
     </IssueListKeys>

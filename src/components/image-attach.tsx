@@ -328,7 +328,7 @@ export function AttachImageButton({
         disabled={attach.uploading}
         onClick={() => inputRef.current?.click()}
         aria-label={label}
-        title={`${label} — PNG, JPEG, GIF or WebP, up to 10 MB`}
+        title={`${label}: PNG, JPEG, GIF or WebP, up to 10 MB`}
         className="flex h-7 min-w-7 items-center justify-center gap-1.5 rounded-md px-1.5 text-xs text-tertiary transition-colors outline-focus-ring hover:bg-tertiary hover:text-primary focus-visible:outline-2 disabled:opacity-60"
       >
         <IconAttach className="size-4" />

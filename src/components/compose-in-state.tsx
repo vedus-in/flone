@@ -1,7 +1,17 @@
 'use client';
 
+import { Button } from '@/components/base/buttons/button';
 import { IconPlus } from '@/components/icons';
 import { requestCompose } from '@/lib/shell-events';
+
+/** "New issue" as a solid button, for a list with nothing in it. */
+export function ComposeButton() {
+  return (
+    <Button size="sm" onPress={() => requestCompose()}>
+      New issue
+    </Button>
+  );
+}
 
 /** The `+` on a list group header: new issue, already in that state. */
 export function ComposeInState({ stateId, stateName }: { stateId: string; stateName: string }) {

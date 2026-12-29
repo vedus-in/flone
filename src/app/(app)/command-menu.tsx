@@ -25,6 +25,7 @@ import {
   IconCompose,
   IconCycle,
   IconDocument,
+  IconFlag,
   IconHome,
   IconIssues,
   IconKey,
@@ -37,7 +38,6 @@ import {
   IconShield,
   IconSignOut,
   IconSun,
-  IconTarget,
   IconUser,
   IconViews,
   IconWorkspaces,
@@ -157,7 +157,7 @@ export function CommandMenu({ orgs, activeOrg, activeProject, isAdmin, composeHa
       const o = activeOrg;
       list.push(
         { id: 'go-workspaces', group: 'Navigation', label: 'Go to workspaces', keywords: o.name, icon: <IconWorkspaces />, shortcut: ['G', 'W'], run: () => go(o.href) },
-        { id: 'go-challenges', group: 'Navigation', label: 'Go to daily challenges', keywords: 'today picks', icon: <IconTarget />, shortcut: ['G', 'T'], run: () => go(o.challengesHref) },
+        { id: 'go-challenges', group: 'Navigation', label: 'Go to daily challenges', keywords: 'today picks', icon: <IconFlag />, shortcut: ['G', 'T'], run: () => go(o.challengesHref) },
         { id: 'go-reminders', group: 'Navigation', label: 'Go to reminders', keywords: 'schedule email', icon: <IconBell />, shortcut: ['G', 'R'], run: () => go(o.remindersHref) },
         { id: 'go-settings', group: 'Navigation', label: 'Go to settings', keywords: 'members organization', icon: <IconSettings />, shortcut: ['G', 'S'], run: () => go(o.settingsHref) },
       );
@@ -539,7 +539,7 @@ function ShortcutsDialog({ open, onOpenChange }: { open: boolean; onOpenChange: 
             <button
               type="button"
               onClick={() => onOpenChange(false)}
-              className="rounded-md px-1.5 py-0.5 text-xs text-tertiary hover:bg-secondary hover:text-primary"
+              className="rounded-md px-1.5 py-0.5 text-xs text-tertiary outline-focus-ring transition-colors hover:bg-elevated_hover hover:text-primary focus-visible:outline-2"
             >
               Esc
             </button>

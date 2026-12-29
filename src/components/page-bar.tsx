@@ -51,24 +51,42 @@ export function PageBar({
       )}
     >
       <NavToggle />
-      <nav aria-label="Breadcrumb" className="min-w-0">
+      {/* Crumbs and actions carry their own padding, for the hover surface. The
+          negative margins put their text back on the page's 18px gutter, in line
+          with the list below. */}
+      <nav aria-label="Breadcrumb" className="min-w-0 lg:-ms-1">
         <ol className="flex min-w-0 items-center gap-1 text-sm">
           {crumbs.map((crumb, index) => {
             const last = index === crumbs.length - 1;
+            // A long trail does not fit a phone, and shrinking every crumb left
+            // "E… › B…". So there it is the first crumb as its icon, then the
+            // page itself, which gets all the room that is left.
+            const middle = index > 0 && !last;
+            const iconOnly = index === 0 && crumbs.length > 2 && Boolean(crumb.icon);
             const body = (
               <>
                 {crumb.icon ? <span className="flex shrink-0">{crumb.icon}</span> : null}
-                <span className="truncate">{crumb.label}</span>
+                <span className={cx('truncate', iconOnly && 'max-sm:sr-only')}>{crumb.label}</span>
               </>
             );
             return (
               <Fragment key={index}>
                 {index > 0 ? (
-                  <li aria-hidden="true" className="flex shrink-0 text-quaternary">
+                  <li
+                    aria-hidden="true"
+                    className={cx('flex shrink-0 text-quaternary', middle && 'max-sm:hidden')}
+                  >
                     <IconChevronRight className="size-3" />
                   </li>
                 ) : null}
-                <li className={cx('flex min-w-0 items-center', !last && 'shrink-[2]')}>
+                <li
+                  className={cx(
+                    'flex min-w-0 items-center',
+                    !last && 'shrink-[2]',
+                    middle && 'max-sm:hidden',
+                    iconOnly && 'max-sm:shrink-0',
+                  )}
+                >
                   {last && crumbHeading ? (
                     <h1
                       aria-current="page"
@@ -103,13 +121,16 @@ export function PageBar({
       </nav>
       {children ? <div className="flex shrink-0 items-center gap-1">{children}</div> : null}
       {actions ? (
-        <div className="ms-auto flex shrink-0 items-center gap-1.5">{actions}</div>
+        <div className="ms-auto flex shrink-0 items-center gap-1.5 lg:-me-2">{actions}</div>
       ) : null}
     </header>
   );
 }
 
-/** The second row under a `PageBar`: view tabs left, display controls right. */
+/**
+ * The second row under a `PageBar`: view tabs left, display controls right. On a
+ * phone the two do not fit side by side, so the controls take a row of their own.
+ */
 export function PageToolbar({
   children,
   actions,
@@ -120,11 +141,18 @@ export function PageToolbar({
   className?: string;
 }) {
   return (
-    <div className={cx('flex h-11 shrink-0 items-center gap-1.5 px-2 lg:px-2.5', className)}>
-      <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto scrollbar-hide">
+    <div
+      className={cx(
+        'flex min-h-11 shrink-0 items-center gap-x-1.5 px-2 max-sm:flex-wrap max-sm:pb-2 lg:px-2.5',
+        className,
+      )}
+    >
+      <div className="flex h-11 min-w-0 flex-1 items-center gap-1.5 overflow-x-auto scrollbar-hide max-sm:basis-full">
         {children}
       </div>
-      {actions ? <div className="flex shrink-0 items-center gap-1">{actions}</div> : null}
+      {actions ? (
+        <div className="flex shrink-0 items-center gap-1 max-sm:w-full">{actions}</div>
+      ) : null}
     </div>
   );
 }
