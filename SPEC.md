@@ -30,6 +30,9 @@ filtering · activity feeds · websockets · realtime · drag-and-drop · admin 
 dark-mode toggle · i18n · analytics · markdown/rich text rendering · avatars · REST/JSON API ·
 route handlers (`route.ts`) · `middleware.ts` · tests beyond what is explicitly asked for.
 
+> **AMENDED 2026-12-29.** flone.run shows two plans and a beta sign-up, behind `FLONE_HOSTED`.
+> Billing itself stays out: nothing takes a payment, stores a plan or enforces a limit.
+>
 > **AMENDED 2026-08-17.** "File uploads" is narrowed, not removed: IMAGE attachments on issues
 > are built, everything else stays out. An image is pasted, dropped or picked into the existing
 > `<textarea>` and lands in the body as ordinary Markdown — so there is still no rich-text

@@ -43,7 +43,8 @@ function describedBy(...ids: Array<string | false | undefined>): string | undefi
   return present.length > 0 ? present.join(' ') : undefined;
 }
 
-export function RegisterForm() {
+/** `beta` is set on flone.run only. It changes the words, not what is submitted. */
+export function RegisterForm({ beta }: { beta: boolean }) {
   const [state, formAction] = useActionState<ActionResult | null, FormData>(register, null);
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -91,8 +92,12 @@ export function RegisterForm() {
   return (
     <Card className="gap-7 border-0 bg-transparent p-0">
       <Card.Header className="items-center gap-2 text-center">
-        <h1 className="text-xl font-semibold text-primary">Create your account</h1>
-        <Card.Description>Three fields and you are in.</Card.Description>
+        <h1 className="text-xl font-semibold text-primary">
+          {beta ? 'Join the beta' : 'Create your account'}
+        </h1>
+        <Card.Description>
+          {beta ? 'Free while Flone is in beta. No card needed.' : 'Three fields and you are in.'}
+        </Card.Description>
       </Card.Header>
 
       <Card.Content>
