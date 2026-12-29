@@ -7,7 +7,9 @@
  *      towards what the server rendered, so a reader with no JavaScript, with
  *      reduced motion, or printing the page sees the finished picture. Only
  *      `InView` (`src/app/landing-motion.tsx`) can put an element in its first
- *      frame, and only once it is running and able to play it.
+ *      frame, and only once it is running and able to play it. The hero is the
+ *      one exception: it is on screen from the start, so the server renders its
+ *      first frame, the board before the drag, which is a whole picture too.
  *   2. Only `transform` and `opacity` move, so nothing reflows and nothing on
  *      the page shifts. The one exception is the cycle chart's line, which
  *      draws with `stroke-dashoffset` inside its own fixed box.
