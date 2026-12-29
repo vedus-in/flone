@@ -17,7 +17,8 @@ export function GoogleButton() {
           styles.common.root,
           styles.sizes.md.root,
           styles.colors.secondary.root,
-          'w-full',
+          // The height `AuthShell` gives the submit button and the fields.
+          'h-10 w-full',
         )}
       >
         <GoogleMark />
