@@ -152,7 +152,7 @@ export async function createSession(userId: string): Promise<{ token: string; ex
   return { token, expiresAt };
 }
 
-/** Only legal inside a Server Action. */
+/** Only legal inside a Server Action or a route handler. */
 export async function setSessionCookie(token: string, expiresAt: Date): Promise<void> {
   const store = await cookies();
   store.set(SESSION_COOKIE, token, { ...cookieAttributes(), expires: expiresAt });

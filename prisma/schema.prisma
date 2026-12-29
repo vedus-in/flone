@@ -61,7 +61,12 @@ model User {
   id           String   @id @default(cuid())
   email        String   @unique
   name         String
-  passwordHash String
+  /// Null for an account created with Google that never set a password. The
+  /// reset form is how such a person adds one.
+  passwordHash String?
+  /// Google's permanent id for the linked account (`sub`). The address is not
+  /// the key: people rename Google accounts, and addresses get reassigned.
+  googleId     String?  @unique
   /// Site-wide administrator. Distinct from the per-organization Role: an
   /// admin governs the instance (registration, other admins), NOT tenant data.
   /// Being an admin grants NO access to any organization's boards or tickets.
@@ -70,9 +75,10 @@ model User {
   /// a session for such an account, so the migration that adds this column MUST
   /// backfill every pre-existing row or the deploy locks out every user.
   ///
-  /// Set three ways: clicking a verification link, clicking a password-reset
-  /// link, and accepting an invitation -- all three prove the address receives
-  /// mail, which is the whole claim the column makes.
+  /// Set four ways: clicking a verification link, clicking a password-reset
+  /// link, accepting an invitation, and signing in with a Google account whose
+  /// address Google vouches for -- all four prove the address is theirs, which
+  /// is the whole claim the column makes.
   emailVerified DateTime?
 
   /// E.164, and set ONLY by its owner on `/account`. Reminder calls go here.

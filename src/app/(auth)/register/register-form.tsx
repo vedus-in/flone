@@ -5,6 +5,7 @@ import { useActionState, useState } from 'react';
 
 import { Card, Field, FormError, Input, SubmitButton } from '@/components/ui';
 import type { ActionResult } from '@/lib/result';
+import { GoogleButton } from '../google-button';
 import { register } from './actions';
 
 /**
@@ -44,7 +45,7 @@ function describedBy(...ids: Array<string | false | undefined>): string | undefi
 }
 
 /** `beta` is set on flone.run only. It changes the words, not what is submitted. */
-export function RegisterForm({ beta }: { beta: boolean }) {
+export function RegisterForm({ beta, google }: { beta: boolean; google: boolean }) {
   const [state, formAction] = useActionState<ActionResult | null, FormData>(register, null);
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -100,7 +101,9 @@ export function RegisterForm({ beta }: { beta: boolean }) {
         </Card.Description>
       </Card.Header>
 
-      <Card.Content>
+      <Card.Content className="gap-5">
+        {google && <GoogleButton />}
+
         <form action={formAction} className="flex flex-col gap-5">
           <FormError>{failure?.error}</FormError>
 
@@ -110,7 +113,8 @@ export function RegisterForm({ beta }: { beta: boolean }) {
               name="name"
               type="text"
               autoComplete="name"
-              autoFocus
+              // Focus would jump past the Google button above.
+              autoFocus={!google}
               required
               maxLength={80}
               value={name}

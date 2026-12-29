@@ -22,8 +22,8 @@ import { emailSchema, loginPasswordSchema } from '@/lib/validation';
  *
  * Enumeration resistance is the whole design:
  *
- *  - exactly ONE database round-trip and exactly ONE scrypt invocation on both
- *    the known-email and unknown-email branches;
+ *  - exactly ONE database round-trip and exactly ONE scrypt invocation whether
+ *    the email is known, unknown or belongs to an account with no password;
  *  - every failure — zod rejection, unknown email, wrong password, corrupt
  *    stored hash — returns the identical literal `ERRORS.INVALID_CREDENTIALS`;
  *  - the email-keyed rate limit is consumed even when the email does not exist,
@@ -100,15 +100,16 @@ export async function attemptSignIn(
   });
 
   let verified = false;
-  if (user) {
+  if (user?.passwordHash) {
     verified = await verifyPassword(password, user.passwordHash);
   } else {
     // Result deliberately discarded. MUST NOT be removed: without it an unknown
     // email answers ~250 ms faster than a known one and the account list leaks.
+    // An account that only signs in with Google has no hash and lands here too.
     await verifyPassword(password, DUMMY_HASH);
   }
 
-  if (!user || !verified) return invalidCredentials();
+  if (!user?.passwordHash || !verified) return invalidCredentials();
 
   /*
    * The verification gate, and its POSITION IS THE DESIGN: it sits AFTER the

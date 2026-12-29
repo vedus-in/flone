@@ -18,6 +18,7 @@
    | `APP_URL` | The public URL, e.g. `https://flone.example.com`. Every emailed link is built from it. |
    | `EMAIL_FROM` + `SMTP_*` *or* `RESEND_API_KEY` | Email is required: an account cannot sign in until its address is confirmed. |
    | `CRON_SECRET` | Any random string. Without it reminders and recurring tickets never run. |
+   | `GOOGLE_CLIENT_ID` + `GOOGLE_CLIENT_SECRET` | Optional, for "Continue with Google" (Gmail and Workspace addresses). Create a web client in [Google's console](https://console.cloud.google.com/auth/clients) with the redirect URI `<APP_URL>/api/auth/google/callback`. |
    | `S3_*` | Optional, for image attachments. Any private S3-compatible bucket. |
 
 2. Start it:
