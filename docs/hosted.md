@@ -19,7 +19,8 @@ Set these on the service in Coolify. It generates the database password and the 
 | `FLONE_VERSION` | The full commit ID to run. The "Image" job on GitHub publishes one image for every push to `main`. |
 | `APP_URL` | `https://flone.run` |
 | `EMAIL_FROM` | The sender. Its domain must be verified in Resend. |
-| `RESEND_API_KEY` | A Resend key that can only send. Without it nobody can confirm an address, so nobody can sign in. |
+| `RESEND_API_KEY` | A Resend key that can only send. Without it nobody can confirm an address, so nobody can sign in with a password. |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | The "flone.run" web client in the Google Cloud project `flone-run`. |
 
 The domain on `flone-app` is `https://flone.run:3000`. The 3000 is the port inside the container. The other two containers get no domain.
 

@@ -44,6 +44,8 @@ services:
       FLONE_HOSTED: 'true'
       EMAIL_FROM: ${EMAIL_FROM:-}
       RESEND_API_KEY: ${RESEND_API_KEY:-}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
       CRON_SECRET: ${SERVICE_PASSWORD_64_FLONECRON}
     healthcheck:
       test: ['CMD', 'bun', '-e', "fetch('http://127.0.0.1:3000/login').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
