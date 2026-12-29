@@ -96,7 +96,8 @@ export function Keyboard() {
       setDown([]);
       if (!chord) setGo(false);
     });
-    // The app gives up on a chord too, if the second key never comes.
+    // The app gives up on a chord after 1.2 seconds. A visitor who is seeing the
+    // keys light up for the first time gets longer to read them.
     if (chord) later(4000, rest);
   }, [rest]);
 

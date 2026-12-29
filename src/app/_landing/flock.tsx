@@ -163,7 +163,8 @@ export function Flock() {
         </div>
         <p>
           <span>A real flock, counted frame by frame</span>
-          {ready ? (
+          {/* A film that comes back paused has not played yet, and needs its button too. */}
+          {film && (ready || !playing) ? (
             <button type="button" onClick={() => setPlaying(!playing)}>
               {playing ? 'Pause' : 'Play'}
             </button>
