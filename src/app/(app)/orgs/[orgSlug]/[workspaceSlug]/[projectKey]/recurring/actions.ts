@@ -193,7 +193,7 @@ export async function createRecurringTicket(
     });
 
     revalidatePath(recurringPath(ctx.org, ctx.project));
-    return ok('Recurring ticket scheduled.');
+    return ok('Recurring issue scheduled.');
   });
 }
 
@@ -301,7 +301,7 @@ export async function updateRecurringTicket(
       });
 
       revalidatePath(recurringPath(ctx.org, ctx.project));
-      return ok('Recurring ticket updated.');
+      return ok('Recurring issue updated.');
     }
 
     const anchored = anchorFor(input.runAt, input.tzOffsetMinutes, input.repeat);
@@ -384,7 +384,7 @@ export async function setRecurringTicketPaused(
     });
 
     revalidatePath(recurringPath(ctx.org, ctx.project));
-    return ok(paused ? 'Paused. No more tickets until you resume it.' : 'Resumed.');
+    return ok(paused ? 'Paused. No more issues until you resume it.' : 'Resumed.');
   });
 }
 
