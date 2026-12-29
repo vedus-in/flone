@@ -371,7 +371,7 @@ export default async function RemindersPage({
            * regardless -- `ActionForm` restores a rejected submit through
            * `form.elements`, which only reaches real form controls.
            */}
-          <fieldset className="flex flex-col">
+          <fieldset className="flex min-w-0 flex-col">
             <legend className="mb-1.5 text-sm font-medium text-secondary">Send to</legend>
             <div className="flex max-h-36 flex-col overflow-y-auto rounded-md border border-primary bg-secondary_subtle p-1">
               {members.map((member) => (

@@ -139,7 +139,7 @@ export default async function ProjectPage({ params }: { params: Promise<Params> 
 
       <div className="flex items-start">
         <section className="flex min-w-0 flex-1 flex-col py-2">
-          <header className="flex h-10 flex-wrap items-center justify-between gap-2 px-4.5">
+          <header className="flex h-10 items-center justify-between gap-3 px-4.5">
             <h2 className="flex min-w-0 items-center gap-2 text-sm font-medium text-primary">
               {current ? (
                 <>
@@ -156,7 +156,7 @@ export default async function ProjectPage({ params }: { params: Promise<Params> 
             {current ? (
               <Link
                 href={cyclePath(ctx.org, ctx.project, current.number)}
-                className="text-xs text-tertiary no-underline tabular-nums hover:text-primary"
+                className="shrink-0 text-xs text-tertiary no-underline tabular-nums hover:text-primary"
               >
                 {RANGE.format(current.startsAt)} – {RANGE.format(current.endsAt)}
                 {progress ? ` · ${progress.completed}/${progress.scope} done` : null}

@@ -63,6 +63,8 @@ export function PageBar({
             // page itself, which gets all the room that is left.
             const middle = index > 0 && !last;
             const iconOnly = index === 0 && crumbs.length > 2 && Boolean(crumb.icon);
+            // "Boards" keeps its width; the long names around it give way.
+            const short = index > 0 && typeof crumb.label === 'string' && crumb.label.length <= 12;
             const body = (
               <>
                 {crumb.icon ? <span className="flex shrink-0">{crumb.icon}</span> : null}
@@ -85,6 +87,7 @@ export function PageBar({
                     !last && 'shrink-[2]',
                     middle && 'max-sm:hidden',
                     iconOnly && 'max-sm:shrink-0',
+                    short && 'shrink-0',
                   )}
                 >
                   {last && crumbHeading ? (

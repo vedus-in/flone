@@ -244,7 +244,7 @@ export default async function ProjectSettingsPage({ params }: { params: Promise<
                 <ActionForm
                   action={updateProject}
                   autosave
-                  saveHint="Changes save automatically"
+                  saveHint="Saves automatically"
                   className="flex flex-col gap-4"
                   aria-label="Update project"
                 >
@@ -349,7 +349,7 @@ export default async function ProjectSettingsPage({ params }: { params: Promise<
                   <h3 className="text-sm font-medium text-primary">Members</h3>
 
                   {named.map((member) => (
-                    <SettingsRow key={member.user.id} className="justify-between">
+                    <SettingsRow key={member.user.id} className="flex-nowrap justify-between">
                       <div className="flex min-w-0 items-center gap-3">
                         <Assignee name={member.user.name} size="md" />
                         <div className="flex min-w-0 flex-col">
@@ -363,7 +363,7 @@ export default async function ProjectSettingsPage({ params }: { params: Promise<
                       ) : (
                         <ActionForm
                           action={removeProjectMember}
-                          className="flex"
+                          className="flex shrink-0"
                           aria-label={`Remove ${member.user.name} from this project`}
                         >
                           <input type="hidden" name="orgSlug" value={ctx.org.slug} />

@@ -153,11 +153,11 @@ export default async function BoardsPage({ params }: { params: Promise<Params> }
                   >
                     <span className="flex min-w-0 items-center gap-2">
                       <IconBoard className={cx('size-4 shrink-0', colorClass(board.color).text)} />
-                      <span className="shrink-0 truncate font-medium text-primary max-sm:shrink">
+                      <span className="min-w-0 truncate font-medium text-primary">
                         {board.name}
                       </span>
                       {board.description ? (
-                        <span className="truncate text-xs text-tertiary max-sm:hidden">
+                        <span className="min-w-0 shrink-[999] truncate text-xs text-tertiary max-sm:hidden">
                           {board.description}
                         </span>
                       ) : null}

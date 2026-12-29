@@ -299,4 +299,4 @@ export const MENU_ITEM_CLASS =
   'h-8 w-full rounded-md border border-primary px-3 text-sm font-medium text-primary transition-colors outline-focus-ring hover:bg-elevated_hover focus-visible:outline-2 focus-visible:outline-offset-1';
 
 export const MENU_DANGER_CLASS =
-  'h-8 w-full rounded-md border border-error_subtle px-3 text-sm font-medium text-error-primary transition-colors outline-focus-ring hover:bg-error-primary focus-visible:outline-2 focus-visible:outline-offset-1';
+  'h-8 w-full truncate rounded-md border border-error_subtle px-3 text-sm font-medium text-error-primary transition-colors outline-focus-ring hover:bg-error-primary focus-visible:outline-2 focus-visible:outline-offset-1';

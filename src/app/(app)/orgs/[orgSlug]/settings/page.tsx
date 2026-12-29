@@ -45,6 +45,8 @@ import {
   revokeInvitation,
 } from './actions';
 
+const DATE = new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeZone: 'UTC' });
+
 const ROLE_HELP: Record<Role, string> = {
   OWNER: 'Full control, including deleting the organization.',
   ADMIN: 'Manages projects, boards and members.',
@@ -191,7 +193,7 @@ export default async function OrganizationSettingsPage({
                     .join(', ');
 
               return (
-                <SettingsRow key={member.id} className="justify-between">
+                <SettingsRow key={member.id} className="justify-between sm:flex-nowrap">
                   <div className="flex min-w-0 items-center gap-3">
                     <Assignee name={member.user.name} size="md" />
                     <div className="flex min-w-0 flex-col">
@@ -213,7 +215,7 @@ export default async function OrganizationSettingsPage({
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-2 max-sm:w-full max-sm:justify-between max-sm:ps-9">
+                  <div className="flex shrink-0 items-center gap-2 max-sm:w-full max-sm:justify-between max-sm:ps-9">
                     {/*
                       * The role select saves itself on change. Removal is a
                       * separate form inside the menu rather than a second control
@@ -283,7 +285,7 @@ export default async function OrganizationSettingsPage({
              * Admins only -- `invites` is not even read for anybody else.
              */}
             {invites.map((invite) => (
-              <SettingsRow key={invite.id} className="justify-between">
+              <SettingsRow key={invite.id} className="justify-between sm:flex-nowrap">
                 <div className="flex min-w-0 items-center gap-3">
                   <span
                     aria-hidden="true"
@@ -299,12 +301,12 @@ export default async function OrganizationSettingsPage({
                       <Badge tone="warning">Pending</Badge>
                     </div>
                     <span className="text-xs text-tertiary">
-                      Expires {invite.expiresAt.toISOString().slice(0, 10)}
+                      Expires {DATE.format(invite.expiresAt)}
                     </span>
                   </div>
                 </div>
 
-                <div className="flex items-center gap-2 max-sm:w-full max-sm:justify-between max-sm:ps-9">
+                <div className="flex shrink-0 items-center gap-2 max-sm:w-full max-sm:justify-between max-sm:ps-9">
                   <Badge tone="neutral">{ROLE_LABEL[invite.role ?? Role.MEMBER]}</Badge>
 
                   <RowMenu label={`More actions for the invitation to ${invite.email}`}>

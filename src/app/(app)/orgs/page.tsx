@@ -38,7 +38,7 @@ export default async function HomePage() {
 
         <ul className="grid gap-3 sm:grid-cols-2">
           {orgs.map((org) => (
-            <li key={org.id}>
+            <li key={org.id} className="min-w-0">
               {/* The title's `::after` covers the card, so the whole tile is one
                   link -- one tab stop, one accessible name, no nested anchors. */}
               <Card className="relative h-full gap-2 transition-colors hover:bg-primary_hover has-[a:focus-visible]:outline-2 has-[a:focus-visible]:outline-offset-2 has-[a:focus-visible]:outline-focus-ring">
