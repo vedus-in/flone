@@ -1,11 +1,13 @@
 import Link from 'next/link';
 
-import { ComposeInState } from '@/components/compose-in-state';
+import { ComposeButton, ComposeInState } from '@/components/compose-in-state';
 import { projectCrumb } from '@/components/crumbs';
+import { EmptyState } from '@/components/empty-state';
 import { FilterMenu, type FilterGroup } from '@/components/filter-menu';
-import { IconClose, IconSearch } from '@/components/icons';
+import { IconClose, IconIssues, IconSearch } from '@/components/icons';
 import { IssueListView } from '@/components/issue-row';
 import { PageBar, PageToolbar, ViewTab } from '@/components/page-bar';
+import { ButtonLink } from '@/components/ui';
 import { loadPage, issuesPath, requireProjectByKey } from '@/lib/authz';
 import { hasActiveFilter, loadIssues, parseIssueFilters, withFilter } from '@/lib/issues';
 import { PRIORITY_LABEL, PRIORITY_ORDER, TAB_LABEL, ISSUE_TABS } from '@/lib/model';
@@ -114,7 +116,7 @@ export default async function IssuesPage({
             label: 'Cycle',
             options: workspace.cycles.map((cycle) => ({
               id: `cycle-${cycle.id}`,
-              label: cycle.name ? `Cycle ${cycle.number} — ${cycle.name}` : `Cycle ${cycle.number}`,
+              label: cycle.name ? `Cycle ${cycle.number}: ${cycle.name}` : `Cycle ${cycle.number}`,
               href: toggle('cycle', cycle.id, filters.cycleId === cycle.id),
               active: filters.cycleId === cycle.id,
             })),
@@ -166,7 +168,7 @@ export default async function IssuesPage({
           <>
             {/* A native GET form. No JavaScript, no client state, and the
                 resulting URL is the shareable thing the page is built around. */}
-            <form method="get" action={base} role="search" className="group/search relative flex items-center">
+            <form method="get" action={base} role="search" className="relative flex items-center max-sm:flex-1">
               {filters.tab ? <input type="hidden" name="tab" value={filters.tab} /> : null}
               {filters.assigneeId ? <input type="hidden" name="assignee" value={filters.assigneeId} /> : null}
               {filters.labelId ? <input type="hidden" name="label" value={filters.labelId} /> : null}
@@ -181,7 +183,7 @@ export default async function IssuesPage({
                 placeholder="Search…"
                 maxLength={200}
                 aria-label="Filter by title"
-                className="h-7 w-32 rounded-md border border-transparent bg-transparent ps-7 pe-2 text-xs text-primary transition-[width,border-color] placeholder:text-tertiary hover:border-secondary focus:w-52 focus:border-primary focus:outline-none"
+                className="h-7 w-32 rounded-md border border-transparent bg-transparent ps-7 pe-2 text-xs text-primary transition-[width,border-color] placeholder:text-tertiary hover:border-secondary focus:w-52 focus:border-primary focus:outline-none max-sm:w-full max-sm:border-secondary max-sm:focus:w-full"
               />
             </form>
             <FilterMenu groups={filterGroups} activeCount={chips.length} />
@@ -251,11 +253,37 @@ export default async function IssuesPage({
             <ComposeInState stateId={group.state.id} stateName={group.state.name} />
           )}
           emptyMessage={
-            hasActiveFilter(filters)
-              ? 'No issues match those filters.'
-              : filters.tab === 'backlog'
-                ? 'The backlog is empty.'
-                : 'No issues yet. Create one to get started.'
+            hasActiveFilter(filters) ? (
+              <EmptyState
+                icon={<IconSearch className="size-5" />}
+                title="No matching issues"
+                description={
+                  filters.tab === 'all'
+                    ? 'Nothing in this project matches these filters.'
+                    : `Nothing under ${TAB_LABEL[filters.tab]} matches these filters.`
+                }
+              >
+                <ButtonLink href={`${base}?tab=${filters.tab}`}>Clear filters</ButtonLink>
+              </EmptyState>
+            ) : (
+              <EmptyState
+                icon={<IconIssues className="size-5" />}
+                title={
+                  filters.tab === 'backlog'
+                    ? 'The backlog is empty'
+                    : filters.tab === 'active'
+                      ? 'No active issues'
+                      : 'No issues yet'
+                }
+                description={
+                  filters.tab === 'backlog'
+                    ? 'Issues you want to keep but not start yet land here.'
+                    : 'An issue is one piece of work: a bug, a task, an idea.'
+                }
+              >
+                {composeState ? <ComposeButton /> : null}
+              </EmptyState>
+            )
           }
         />
 

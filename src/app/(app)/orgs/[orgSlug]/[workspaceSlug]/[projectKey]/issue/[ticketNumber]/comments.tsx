@@ -539,7 +539,7 @@ export function CommentThread({
         <ol className="flex flex-col gap-3">
           {timeline.map((entry) =>
             entry.kind === 'event' ? (
-              <li key={entry.event.id} className="flex min-h-6 items-center gap-2.5 ps-1 text-xs text-tertiary">
+              <li key={entry.event.id} className="flex min-h-6 items-center gap-2 ps-[17px] text-xs text-tertiary">
                 <span className="grid size-[18px] shrink-0 place-items-center">{entry.event.icon}</span>
                 <span className="min-w-0">{entry.event.content}</span>
               </li>

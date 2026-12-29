@@ -1,6 +1,7 @@
 import Link from 'next/link';
 
 import { projectCrumb } from '@/components/crumbs';
+import { EmptyState } from '@/components/empty-state';
 import { IconCycle } from '@/components/icons';
 import { IssueListView } from '@/components/issue-row';
 import { PageBar } from '@/components/page-bar';
@@ -38,9 +39,11 @@ export default async function UpcomingCyclesPage({ params }: { params: Promise<P
     return (
       <>
         <PageBar crumbs={crumbs} />
-        <p className="px-4.5 py-10 text-center text-sm text-tertiary">
-          Cycles are switched off for {ctx.project.key}.
-        </p>
+        <EmptyState
+          icon={<IconCycle className="size-5" />}
+          title="Cycles are off"
+          description="An owner or admin can turn them on in the project settings."
+        />
       </>
     );
   }
@@ -63,7 +66,11 @@ export default async function UpcomingCyclesPage({ params }: { params: Promise<P
       <PageBar crumbs={crumbs} />
 
       {sections.length === 0 ? (
-        <p className="px-4.5 py-10 text-center text-sm text-tertiary">Nothing queued yet.</p>
+        <EmptyState
+          icon={<IconCycle className="size-5" />}
+          title="No upcoming cycles"
+          description="New cycles appear here as the project's schedule reaches them."
+        />
       ) : (
         sections.map(({ cycle, loaded }) => (
           <section key={cycle.id} className="flex flex-col pt-2 pb-4">
@@ -92,7 +99,10 @@ export default async function UpcomingCyclesPage({ params }: { params: Promise<P
                   boards={workspace.boards}
                 />
               )}
-              emptyMessage="Nothing planned for this cycle yet."
+              emptyMessage={
+                <p className="px-4.5 py-3 text-sm text-tertiary">Nothing planned for this cycle yet.</p>
+              }
+              hideCycle
             />
           </section>
         ))

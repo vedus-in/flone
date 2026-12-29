@@ -26,8 +26,11 @@
 import { useEffect, useRef, useState, useTransition, type ReactNode } from 'react';
 import { Popover } from '@base-ui/react/popover';
 
+import { IconMore } from '@/components/icons';
 import { AttachImageButton, useImageAttach } from '@/components/image-attach';
+import { SettingsSelect } from '@/components/settings-ui';
 import { Button, Field, FormError, Input, Prose, Separator, SubmitButton, Textarea } from '@/components/ui';
+import { useCopy } from '@/lib/use-copy';
 import { cx } from '@/lib/utils/cx';
 
 import { ActionForm } from '../../../../../../action-form';
@@ -286,15 +289,12 @@ export function InlineDocBody({
 /* -------------------------------------------------------------------------- */
 
 const TRIGGER =
-  'inline-flex cursor-pointer items-center rounded-md px-2 py-1 text-xs whitespace-nowrap text-tertiary outline-focus-ring transition-colors hover:bg-secondary hover:text-primary focus-visible:outline-2 data-[popup-open]:bg-secondary data-[popup-open]:text-primary';
+  'inline-flex h-7 min-w-7 cursor-pointer items-center justify-center rounded-md px-1.5 text-sm font-medium whitespace-nowrap text-secondary outline-focus-ring transition-colors hover:bg-secondary hover:text-primary focus-visible:outline-2 data-[popup-open]:bg-secondary data-[popup-open]:text-primary';
 
 // The Base UI popup surface, as the issue page's pickers draw it -- widened and
 // padded for forms rather than menu rows.
 const POPUP =
   'z-50 flex w-80 max-w-[calc(100vw-2rem)] origin-[var(--transform-origin)] flex-col gap-4 rounded-lg border border-secondary_alt bg-elevated p-4 shadow-lg outline-none';
-
-const SELECT_CLASS =
-  'h-8 rounded-md border border-primary bg-secondary_subtle px-2.5 text-sm text-primary outline-focus-ring transition-colors focus-visible:outline-2 focus-visible:outline-offset-1';
 
 type DocActionsProps = {
   documentId: string;
@@ -333,6 +333,22 @@ function ActionPopover({
   );
 }
 
+/** The public link, selectable as text and one press to copy. */
+function ShareLink({ url }: { url: string }) {
+  const [state, copy] = useCopy();
+  return (
+    <div className="flex items-center gap-2">
+      <Input id="document-share-url" aria-label="Public link" readOnly value={url} />
+      <Button size="md" color="secondary" onPress={() => void copy(url)}>
+        {state === 'copied' ? 'Copied' : state === 'error' ? 'Select it' : 'Copy'}
+      </Button>
+      <span role="status" className="sr-only">
+        {state === 'copied' ? 'Link copied' : null}
+      </span>
+    </div>
+  );
+}
+
 export function DocActions({
   documentId,
   projectId,
@@ -346,18 +362,16 @@ export function DocActions({
     <div className="flex shrink-0 items-center gap-0.5">
       {canManage ? (
         <ActionPopover
-          ariaLabel={shareUrl ? 'Sharing options — public' : 'Share'}
+          ariaLabel={shareUrl ? 'Sharing options, public' : 'Share'}
           label={shareUrl ? <span className="text-brand-secondary">Public</span> : 'Share'}
         >
           {shareUrl ? (
             <>
-              {/* Readonly rather than plain text so it can be selected and
-                  copied in one gesture. */}
-              <Input id="document-share-url" aria-label="Public link" readOnly value={shareUrl} />
+              <ShareLink url={shareUrl} />
               <p className="text-xs text-pretty text-tertiary">
-                Anyone with this link can read this document — the title, the body and the
-                images in it — without signing in. Documents filed inside this one are not
-                shared. Stopping breaks this link permanently; sharing again makes a new one.
+                Anyone with this link can read this document and its images without signing in.
+                Documents filed inside this one are not shared. Stopping breaks this link for
+                good; sharing again makes a new one.
               </p>
             </>
           ) : (
@@ -383,7 +397,7 @@ export function DocActions({
         </ActionPopover>
       ) : null}
 
-      <ActionPopover ariaLabel="More actions" label={<span className="text-sm leading-none">⋯</span>}>
+      <ActionPopover ariaLabel="More actions" label={<IconMore />}>
         <ActionForm
           action={createDocument}
           className="flex flex-col gap-2"
@@ -417,11 +431,11 @@ export function DocActions({
                 `parentOptions` output, computed on the server. `moveDocument`
                 checks again anyway -- a select is a suggestion, a POST body is
                 whatever the caller sent. */}
-            <select
+            <SettingsSelect
               id="document-parent"
               name="parentId"
               defaultValue={parentId ?? ''}
-              className={cx(SELECT_CLASS, 'w-full')}
+              className="w-full"
             >
               <option value="">Top level</option>
               {parents.map((option) => (
@@ -429,7 +443,7 @@ export function DocActions({
                   {option.title}
                 </option>
               ))}
-            </select>
+            </SettingsSelect>
           </Field>
           <div>
             <SubmitButton size="sm" color="secondary" pendingLabel="Moving...">

@@ -15,6 +15,7 @@ import {
   MENU_DANGER_CLASS,
   MenuNote,
   NEW_ROW_CLASS,
+  ROW_INPUT_CLASS,
   RowMenu,
   SettingsRow,
   SettingsSelect,
@@ -95,13 +96,9 @@ const NAV: SettingsNavItem[] = [
   { id: 'danger', label: 'Danger zone', tone: 'danger' },
 ];
 
-/** The compact text input the editable rows use. */
-const ROW_INPUT =
-  'h-9 min-w-0 rounded-lg border border-secondary bg-primary px-3 text-sm text-primary shadow-xs outline-focus-ring placeholder:text-tertiary focus-visible:outline-2 focus-visible:outline-offset-1';
-
 /** The small square icon button the rows use for destructive actions. */
 const ICON_BUTTON =
-  'grid size-8 shrink-0 place-items-center rounded-lg text-tertiary transition-colors outline-focus-ring hover:bg-error-primary hover:text-error-primary focus-visible:outline-2 focus-visible:outline-offset-1 disabled:opacity-25 disabled:hover:bg-transparent disabled:hover:text-tertiary';
+  'grid size-7 shrink-0 place-items-center rounded-md text-tertiary transition-colors outline-focus-ring hover:bg-error-primary hover:text-error-primary focus-visible:outline-2 focus-visible:outline-offset-1 disabled:opacity-25 disabled:hover:bg-transparent disabled:hover:text-tertiary';
 
 /**
  * One nudge along the board order. A no-op at the edges, so it is disabled
@@ -257,7 +254,7 @@ export default async function ProjectSettingsPage({ params }: { params: Promise<
                   <Field
                     htmlFor="project-name"
                     label="Project name"
-                    hint={`The key ${ctx.project.key} lives in every link and issue id and cannot change -- the name can.`}
+                    hint={`Only the name changes. The key ${ctx.project.key} is part of every issue number and link, so it stays.`}
                   >
                     <Input
                       id="project-name"
@@ -273,7 +270,7 @@ export default async function ProjectSettingsPage({ params }: { params: Promise<
                     htmlFor="project-description"
                     label={
                       <>
-                        Description <span className="text-tertiary">(optional)</span>
+                        Description <span className="font-normal text-tertiary">(optional)</span>
                       </>
                     }
                   >
@@ -319,7 +316,7 @@ export default async function ProjectSettingsPage({ params }: { params: Promise<
                         * contradicting both the sentence beneath it and the control
                         * beside it.
                         */}
-                      <span className="text-sm font-semibold text-primary">
+                      <span className="text-sm font-medium text-primary">
                         {isPrivate
                           ? `${ctx.project.key} is private`
                           : `${ctx.project.key} is open to everyone in ${ctx.org.name}`}
@@ -391,7 +388,7 @@ export default async function ProjectSettingsPage({ params }: { params: Promise<
                       <SettingsSelect name="userId" aria-label="Person" className="min-w-0 flex-1">
                         {addable.map((member) => (
                           <option key={member.user.id} value={member.user.id}>
-                            {member.user.name} &mdash; {member.user.email}
+                            {member.user.name} ({member.user.email})
                           </option>
                         ))}
                       </SettingsSelect>
@@ -419,13 +416,13 @@ export default async function ProjectSettingsPage({ params }: { params: Promise<
                 <Card.Header>
                   <Card.Title id="workflow-heading">Workflow states</Card.Title>
                   <Card.Description>
-                    The <strong className="font-semibold text-secondary">type</strong> drives
-                    behaviour &mdash; which tab an issue lands on and when it counts as done.{' '}
-                    <strong className="font-semibold text-secondary">Backlog</strong> is not planned
-                    yet and <strong className="font-semibold text-secondary">Unstarted</strong> is;{' '}
-                    <strong className="font-semibold text-secondary">Started</strong> is in flight,{' '}
-                    <strong className="font-semibold text-secondary">Completed</strong> counts as
-                    done, and <strong className="font-semibold text-secondary">Canceled</strong> has
+                    The <strong className="font-medium text-secondary">type</strong> drives
+                    behaviour: which tab an issue lands on, and when it counts as done.{' '}
+                    <strong className="font-medium text-secondary">Backlog</strong> is not planned
+                    yet and <strong className="font-medium text-secondary">Unstarted</strong> is;{' '}
+                    <strong className="font-medium text-secondary">Started</strong> is in flight,{' '}
+                    <strong className="font-medium text-secondary">Completed</strong> counts as
+                    done, and <strong className="font-medium text-secondary">Canceled</strong> has
                     left the scope. Rename freely; use the arrows to set the board order.
                   </Card.Description>
                 </Card.Header>
@@ -467,13 +464,13 @@ export default async function ProjectSettingsPage({ params }: { params: Promise<
                             maxLength={40}
                             defaultValue={state.name}
                             aria-label="State name"
-                            className={cx(ROW_INPUT, 'w-40 flex-1')}
+                            className={cx(ROW_INPUT_CLASS, 'w-40 flex-1')}
                           />
                           <SettingsSelect
                             name="type"
                             defaultValue={state.type}
                             aria-label="Type"
-                            className="w-36"
+                            className="w-36 max-sm:flex-1"
                           >
                             {STATE_TYPES.map((option) => (
                               <option key={option.value} value={option.value}>
@@ -481,7 +478,11 @@ export default async function ProjectSettingsPage({ params }: { params: Promise<
                               </option>
                             ))}
                           </SettingsSelect>
-                          <ColorSwatches name="color" defaultValue={state.color} />
+                          <ColorSwatches
+                            name="color"
+                            defaultValue={state.color}
+                            className="max-sm:order-1 max-sm:-ms-2"
+                          />
                           <span className="w-16 shrink-0 text-end text-xs text-tertiary tabular-nums">
                             {held > 0 ? `${held} ${held === 1 ? 'issue' : 'issues'}` : null}
                           </span>
@@ -538,7 +539,7 @@ export default async function ProjectSettingsPage({ params }: { params: Promise<
                             </ActionForm>
                           </RowMenu>
                         ) : (
-                          <span className="size-8 shrink-0" aria-hidden="true" />
+                          <span className="size-7 shrink-0" aria-hidden="true" />
                         )}
                       </SettingsRow>
                     );
@@ -557,13 +558,13 @@ export default async function ProjectSettingsPage({ params }: { params: Promise<
                       maxLength={40}
                       placeholder="New state name"
                       aria-label="State name"
-                      className={cx(ROW_INPUT, 'w-40 flex-1')}
+                      className={cx(ROW_INPUT_CLASS, 'w-40 flex-1')}
                     />
                     <SettingsSelect
                       name="type"
                       defaultValue={WorkflowStateType.STARTED}
                       aria-label="Type"
-                      className="w-36"
+                      className="w-36 max-sm:flex-1"
                     >
                       {STATE_TYPES.map((option) => (
                         <option key={option.value} value={option.value}>
@@ -588,9 +589,7 @@ export default async function ProjectSettingsPage({ params }: { params: Promise<
 
                 <div className="flex flex-col gap-2">
                   {labels.length === 0 ? (
-                    <p className="text-sm text-tertiary italic">
-                      No labels yet &mdash; add the first one below.
-                    </p>
+                    <p className="text-sm text-tertiary">No labels yet. Add the first one below.</p>
                   ) : (
                     labels.map((label) => (
                       <SettingsRow key={label.id}>
@@ -612,7 +611,7 @@ export default async function ProjectSettingsPage({ params }: { params: Promise<
                             maxLength={40}
                             defaultValue={label.name}
                             aria-label="Label name"
-                            className={cx(ROW_INPUT, 'w-40 flex-1')}
+                            className={cx(ROW_INPUT_CLASS, 'w-40 flex-1')}
                           />
                           <ColorSwatches name="color" defaultValue={label.color} />
                           <span className="w-16 shrink-0 text-end text-xs text-tertiary tabular-nums">
@@ -651,7 +650,7 @@ export default async function ProjectSettingsPage({ params }: { params: Promise<
                       maxLength={40}
                       placeholder="New label name"
                       aria-label="Label name"
-                      className={cx(ROW_INPUT, 'w-40 flex-1')}
+                      className={cx(ROW_INPUT_CLASS, 'w-40 flex-1')}
                     />
                     <ColorSwatches name="color" defaultValue="gray" />
                     <SubmitButton pendingLabel="Adding...">Add label</SubmitButton>
