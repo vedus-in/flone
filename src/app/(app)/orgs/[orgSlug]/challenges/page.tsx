@@ -162,7 +162,7 @@ export default async function ChallengesPage({
       dueDateLabel: ticket.dueDate ? formatDay(ticket.dueDate) : null,
       overdue: ticket.dueDate ? ticket.dueDate < startOfToday : false,
     };
-    // The Completed column is a gesture, not a resting place: nothing is ever
+    // The Clear column is a gesture, not a resting place: nothing is ever
     // read into it, because a pick that reaches it has already been deleted.
     board[columnForStateType(ticket.state.type)].push(card);
   }

@@ -81,7 +81,8 @@ export default async function CyclePage({
   ]);
 
   const composeState = defaultComposeState(workspace.states);
-  const isCurrent = generated?.current === ctx.cycle.number;
+  const isCurrent =
+    generated?.current === ctx.cycle.number && ctx.cycle.startsAt <= new Date();
   const remaining = Math.max(0, progress.scope - progress.completed);
 
   return (

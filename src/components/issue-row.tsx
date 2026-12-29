@@ -394,7 +394,7 @@ export function IssueRowView({
       </span>
 
       {action ? (
-        <span className="relative z-10 -me-1.5 flex shrink-0 [@media(hover:hover)]:absolute [@media(hover:hover)]:end-3 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-focus-within/row:opacity-100 [@media(hover:hover)]:group-hover/row:opacity-100 [@media(hover:hover)]:has-[[data-popup-open]]:opacity-100">
+        <span className="relative z-10 -me-1.5 flex shrink-0 sm:[@media(hover:hover)]:absolute sm:[@media(hover:hover)]:end-3 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-focus-within/row:opacity-100 [@media(hover:hover)]:group-hover/row:opacity-100 [@media(hover:hover)]:has-[[data-popup-open]]:opacity-100">
           {action}
         </span>
       ) : null}

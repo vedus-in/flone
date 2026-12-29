@@ -84,6 +84,7 @@ export function ActionForm({
   );
   const dismiss = useContext(DismissContext);
   const formRef = useRef<HTMLFormElement>(null);
+  const errorRef = useRef<HTMLDivElement>(null);
   const submitted = useRef<Array<[string, string]> | null>(null);
   const debounce = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -134,11 +135,17 @@ export function ActionForm({
     const form = formRef.current;
     if (!form) return;
     form.reset();
+    if (dismissOnSuccess) return;
     const first = form.querySelector<HTMLElement>(
       'input:not([type="hidden"]):not([disabled]), textarea:not([disabled])',
     );
     first?.focus();
-  }, [state, resetOnSuccess]);
+  }, [state, resetOnSuccess, dismissOnSuccess]);
+
+  // A tall form in a dialog can be submitted with its end out of view.
+  useEffect(() => {
+    if (state && !state.ok) errorRef.current?.scrollIntoView({ block: 'nearest' });
+  }, [state]);
 
   useEffect(() => {
     if (dismissOnSuccess && state?.ok) dismiss?.();
@@ -205,7 +212,7 @@ export function ActionForm({
       ) : null}
 
       {state && !state.ok ? (
-        <div className="flex flex-col gap-1.5">
+        <div ref={errorRef} className="flex scroll-mb-20 flex-col gap-1.5">
           <p
             role="alert"
             className="rounded-lg bg-error-primary px-3 py-2 text-sm text-error-primary"
@@ -224,7 +231,7 @@ export function ActionForm({
         </div>
       ) : null}
 
-      {state && state.ok && state.message && !autosave ? (
+      {state && state.ok && state.message && !autosave && !dismissOnSuccess ? (
         <p
           role="status"
           className="rounded-lg bg-success-primary px-3 py-2 text-sm text-success-primary"

@@ -323,7 +323,7 @@ export default async function RemindersPage({
                   </option>
                 ))}
               </SettingsSelect>
-              <span className="text-xs text-tertiary">Repeats until you delete it.</span>
+              <span className="text-xs text-tertiary">Anything but Once repeats until you delete it.</span>
             </div>
 
             <div className="flex flex-col gap-1.5">

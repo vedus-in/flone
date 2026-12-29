@@ -22,8 +22,13 @@ export function DetailsMenu({
 }) {
   const ref = useRef<HTMLDetailsElement>(null);
 
+  // Focus inside the panel would be lost with it, so it goes back to the trigger.
   const dismiss = useCallback(() => {
-    if (ref.current) ref.current.open = false;
+    const menu = ref.current;
+    if (!menu?.open) return;
+    const hadFocus = menu.contains(document.activeElement);
+    menu.open = false;
+    if (hadFocus) menu.querySelector('summary')?.focus({ preventScroll: true });
   }, []);
 
   useEffect(() => {
@@ -31,9 +36,7 @@ export function DetailsMenu({
       if (!ref.current?.contains(event.target as Node)) dismiss();
     }
     function onKeyDown(event: KeyboardEvent) {
-      if (event.key !== 'Escape' || !ref.current?.open) return;
-      dismiss();
-      ref.current.querySelector('summary')?.focus();
+      if (event.key === 'Escape' && !event.defaultPrevented) dismiss();
     }
     document.addEventListener('pointerdown', onPointerDown);
     document.addEventListener('keydown', onKeyDown);

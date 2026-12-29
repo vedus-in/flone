@@ -334,10 +334,11 @@ export function AppShell({ orgs, userEmail, userName, isAdmin, children }: AppSh
    * workspaces; a project has no equivalent left, so give the workspace row a
    * "Move project here" menu if one is wanted.
    *
-   * Gated on ADMIN so a member is not shown an affordance the action will
-   * refuse. The server re-proves it; this only hides the handle.
+   * Gated on ADMIN, like the links that create a workspace or a project, so a
+   * member is not shown an affordance the action will refuse. The server
+   * re-proves it; this only hides the handle.
    */
-  const canArrange = activeOrg?.role === 'OWNER' || activeOrg?.role === 'ADMIN';
+  const canManage = activeOrg?.role === 'OWNER' || activeOrg?.role === 'ADMIN';
   const [dragging, setDragging] = useState<{ kind: 'project' | 'workspace'; id: string } | null>(
     null,
   );
@@ -614,7 +615,7 @@ export function AppShell({ orgs, userEmail, userName, isAdmin, children }: AppSh
                   )}
                 >
                   <div
-                    draggable={canArrange}
+                    draggable={canManage}
                     onDragStart={(event) => {
                       // Firefox will not start a drag with an empty payload.
                       event.dataTransfer.setData('text/plain', workspace.name);
@@ -625,7 +626,7 @@ export function AppShell({ orgs, userEmail, userName, isAdmin, children }: AppSh
                       setDragging(null);
                       setDropTarget(null);
                     }}
-                    title={canArrange ? 'Drag onto another workspace to reorder' : undefined}
+                    title={canManage ? 'Drag onto another workspace to reorder' : undefined}
                     className={cx(
                       dragging?.kind === 'workspace' && dragging.id === workspace.id && 'opacity-50',
                     )}
@@ -635,18 +636,20 @@ export function AppShell({ orgs, userEmail, userName, isAdmin, children }: AppSh
                       open={wsOpen}
                       onToggle={() => toggleIn(setCollapsedWorkspaces, workspace.id)}
                       action={
-                        <SectionAction
-                          href={workspace.newProjectHref}
-                          label={`New project in ${workspace.name}`}
-                          onNavigate={closeDrawer}
-                        />
+                        canManage ? (
+                          <SectionAction
+                            href={workspace.newProjectHref}
+                            label={`New project in ${workspace.name}`}
+                            onNavigate={closeDrawer}
+                          />
+                        ) : null
                       }
                     />
                   </div>
 
                   {wsOpen ? (
                     <ul className="flex flex-col gap-px">
-                      {workspace.projects.length === 0 ? (
+                      {canManage && workspace.projects.length === 0 ? (
                         <li>
                           <NavRow
                             href={workspace.newProjectHref}
@@ -666,7 +669,7 @@ export function AppShell({ orgs, userEmail, userName, isAdmin, children }: AppSh
                           open={expanded.has(project.id)}
                           onToggle={() => toggleIn(setExpanded, project.id)}
                           onNavigate={closeDrawer}
-                          draggable={canArrange}
+                          draggable={canManage}
                           dimmed={dragging?.kind === 'project' && dragging.id === project.id}
                           onDragStart={() => setDragging({ kind: 'project', id: project.id })}
                           onDragEnd={() => {
@@ -681,18 +684,20 @@ export function AppShell({ orgs, userEmail, userName, isAdmin, children }: AppSh
               );
             })}
 
-            <ul className="flex flex-col gap-px">
-              <li>
-                <NavRow
-                  href={activeOrg.newWorkspaceHref}
-                  active={false}
-                  onNavigate={closeDrawer}
-                  icon={IconPlus}
-                >
-                  New workspace
-                </NavRow>
-              </li>
-            </ul>
+            {canManage ? (
+              <ul className="flex flex-col gap-px">
+                <li>
+                  <NavRow
+                    href={activeOrg.newWorkspaceHref}
+                    active={false}
+                    onNavigate={closeDrawer}
+                    icon={IconPlus}
+                  >
+                    New workspace
+                  </NavRow>
+                </li>
+              </ul>
+            ) : null}
           </>
         ) : null}
       </nav>

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, type PropsWithChildren } from 'react';
+import { useEffect, useLayoutEffect, type PropsWithChildren } from 'react';
 import { useRouter } from 'next/navigation';
 import { RouterProvider } from 'react-aria-components';
 
@@ -27,6 +27,10 @@ declare module 'react-aria-components' {
 
 export function RouteProvider({ children }: PropsWithChildren) {
   const router = useRouter();
+
+  // The boot script has already set the theme, but where React cannot hydrate the
+  // page -- the 404 is always one -- it renders `<html>` afresh, dark class and all.
+  useLayoutEffect(() => applyThemePreference(readThemePreference()), []);
 
   // A "system" theme follows the OS while the app is open, not just at load.
   useEffect(() => {

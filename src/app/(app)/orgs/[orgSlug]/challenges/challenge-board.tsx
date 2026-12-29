@@ -166,7 +166,7 @@ export function ChallengeBoard({ data }: { data: ChallengeBoardData }) {
           const ticketId = String(meta.event.active.id);
           const column = meta.overContainer;
 
-          // Dropping into Completed removes the pick, so the card must not sit
+          // Dropping into Clear removes the pick, so the card must not sit
           // in that column even for the moment before revalidation lands --
           // "it disappears" is the whole contract of the column.
           const board = column === 'completed' ? { ...next, completed: [] } : next;
@@ -229,7 +229,7 @@ export function ChallengeBoard({ data }: { data: ChallengeBoardData }) {
                     <KanbanItem key={card.id} value={card.id}>
                       <KanbanItemHandle className="no-native-drag group relative cursor-grab active:cursor-grabbing">
                         <Card card={card} />
-                        {/* Same effect as dropping into Completed, for anyone
+                        {/* Same effect as dropping into Clear, for anyone
                             not dragging: keyboard, touch, or a mouse in a
                             hurry. It writes no status either. */}
                         <button

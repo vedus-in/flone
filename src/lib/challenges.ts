@@ -31,7 +31,7 @@ export type ChallengeColumn = {
   /**
    * The state type a drop into this column writes to the issue.
    *
-   * `null` is the entire point of the Completed column: it writes NO status. It
+   * `null` is the entire point of the Clear column: it writes NO status. It
    * deletes the pick, so the card leaves this board and only this board. That is
    * what makes "it disappears from the challenge board" a local gesture rather
    * than a second, conflicting notion of done.

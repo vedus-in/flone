@@ -146,7 +146,7 @@ export default async function ProjectPage({ params }: { params: Promise<Params> 
                   <IconCycle className="size-4 shrink-0 text-brand-secondary" />
                   <span className="truncate">{current.name ?? `Cycle ${current.number}`}</span>
                   <span className="shrink-0 text-xs font-normal text-tertiary max-sm:hidden">
-                    Current cycle
+                    {current.startsAt > new Date() ? 'Next cycle' : 'Current cycle'}
                   </span>
                 </>
               ) : (
