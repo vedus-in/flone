@@ -13,11 +13,11 @@ type Phase = 'armed' | 'play';
  * scrolls into view. Anything already on screen by then is left alone: hiding
  * it to animate it back in would be a flash, not an entrance.
  *
- * `startsArmed` is for the hero, which is on screen from the start. Its first
- * frame is a complete picture of its own, so it can be server-rendered.
+ * `startsArmed` is for the hero, which is on screen from the start: the server
+ * renders its first frame, so there is nothing to flash.
  *
- * A child marked `data-trigger` is what has to be visible, for a scene whose
- * point is further down than its top edge.
+ * In a scene, a child marked `data-trigger` is what has to be visible: half of
+ * it, so it must be shorter than twice the smallest screen and not cropped.
  */
 export function InView({
   as = 'reveal',
@@ -40,20 +40,25 @@ export function InView({
     const element = ref.current;
     if (!element || typeof IntersectionObserver === 'undefined') return;
 
+    const threshold = as === 'scene' ? 0.5 : 0.1;
     let armed = startsArmed;
     const observer = new IntersectionObserver(
-      ([entry]) => {
-        if (!entry.isIntersecting) {
+      (entries) => {
+        // The ratio and not `isIntersecting`, which some browsers already
+        // report as true for a sliver below the threshold.
+        const { intersectionRatio } = entries[entries.length - 1];
+        if (intersectionRatio === 0) {
           armed = true;
           setPhase('armed');
-          return;
+        } else if (intersectionRatio >= threshold) {
+          if (armed) setPhase('play');
+          observer.disconnect();
         }
-        if (armed) setPhase('play');
-        observer.disconnect();
       },
-      { threshold: as === 'scene' ? 0.5 : 0.1 },
+      { threshold },
     );
-    observer.observe(element.querySelector('[data-trigger]') ?? element);
+    // A reveal hides all of itself, so its own edge is what counts.
+    observer.observe((as === 'scene' && element.querySelector('[data-trigger]')) || element);
     return () => observer.disconnect();
   }, [as, startsArmed]);
 
