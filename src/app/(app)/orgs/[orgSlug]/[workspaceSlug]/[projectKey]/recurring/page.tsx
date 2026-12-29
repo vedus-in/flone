@@ -184,7 +184,7 @@ function LabelPicker({
   }
 
   return (
-    <fieldset className="flex flex-col">
+    <fieldset className="flex min-w-0 flex-col">
       <legend className="mb-1.5 text-sm font-medium text-secondary">Labels</legend>
       <div className="flex max-h-36 flex-col overflow-y-auto rounded-md border border-primary bg-secondary_subtle p-1">
         {labels.map((label) => (
@@ -323,7 +323,7 @@ export default async function RecurringPage({ params }: { params: Promise<Params
               return (
                 <li
                   key={template.id}
-                  className={`${ROW} relative min-h-14 border-b border-tertiary px-4.5 py-2 text-sm transition-colors hover:bg-secondary has-[button[aria-haspopup]:focus-visible]:outline-2 has-[button[aria-haspopup]:focus-visible]:-outline-offset-2 has-[button[aria-haspopup]:focus-visible]:outline-focus-ring`}
+                  className={`${ROW} relative min-h-14 border-b border-tertiary px-4.5 py-2 text-sm transition-colors hover:bg-secondary has-[>div>button:focus-visible]:outline-2 has-[>div>button:focus-visible]:-outline-offset-2 has-[>div>button:focus-visible]:outline-focus-ring`}
                 >
                   <div className="flex min-w-0 flex-col items-start gap-0.5">
                     {/* The name's `::after` covers the row, so pressing it
@@ -591,14 +591,11 @@ export default async function RecurringPage({ params }: { params: Promise<Params
               <div className="grid gap-x-4 gap-y-5 sm:grid-cols-2">
                 <RunAtField
                   label="Next issue"
-                  initial={(
-                    template.nextRunAt ??
-                    nextOccurrence(
-                      template.anchorAt,
-                      template.repeat,
-                      new Date(),
-                      template.tzOffsetMinutes,
-                    )
+                  initial={nextOccurrence(
+                    template.anchorAt,
+                    template.repeat,
+                    new Date(),
+                    template.tzOffsetMinutes,
                   ).toISOString()}
                 />
                 <RepeatSelect idPrefix={template.id} value={template.repeat} />

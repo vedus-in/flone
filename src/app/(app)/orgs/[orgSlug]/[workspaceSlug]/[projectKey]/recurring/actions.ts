@@ -213,8 +213,8 @@ export async function createRecurringTicket(
 /* form. `anchorAt` is a time in the PAST for every template that has spawned   */
 /* even once, so a full replace would have to re-submit it and the              */
 /* first-run-in-the-past guard would then reject every description edit -- i.e. */
-/* exactly the edit the feature exists for. Two forms in one panel is the       */
-/* smallest thing that keeps the guard and keeps the living checklist editable. */
+/* exactly the edit the feature exists for. Two dialogs, one form each, keep    */
+/* the guard and keep the living checklist editable.                            */
 /* -------------------------------------------------------------------------- */
 
 const CONTENT = 'CONTENT';
@@ -310,9 +310,12 @@ export async function updateRecurringTicket(
     // The form opens on the next run. Handed back as it was, that must not become
     // the anchor: a monthly one set on the 31st, saved in February, would run on
     // the 28th from then on. To the minute, because that is all the field holds.
-    const upcoming =
-      template.nextRunAt ??
-      nextOccurrence(template.anchorAt, template.repeat, new Date(), template.tzOffsetMinutes);
+    const upcoming = nextOccurrence(
+      template.anchorAt,
+      template.repeat,
+      new Date(),
+      template.tzOffsetMinutes,
+    );
     const sameMinute =
       Math.floor(anchored.anchor.getTime() / 60_000) === Math.floor(upcoming.getTime() / 60_000);
     if (input.repeat === template.repeat && sameMinute) return ok('Schedule unchanged.');
