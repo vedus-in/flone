@@ -165,7 +165,7 @@ export function ChallengePicker({
             onChange={(event) => setText(event.target.value)}
             maxLength={100}
             autoComplete="off"
-            placeholder="Search by title or issue number"
+            placeholder="Search by title or issue ID, like ENG-12"
             aria-label="Search issues to add"
             className={cx(ROW_INPUT_CLASS, 'w-full pe-8')}
           />
