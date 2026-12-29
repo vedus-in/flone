@@ -1,0 +1,338 @@
+/**
+ * Motion for the public landing page (`src/app/page.tsx`), and nothing else.
+ *
+ * Three rules hold everywhere below:
+ *
+ *   1. The markup is the FINAL frame. Every animation runs from somewhere else
+ *      towards what the server rendered, so a reader with no JavaScript, with
+ *      reduced motion, or printing the page sees the finished picture. Only
+ *      `InView` (`src/app/landing-motion.tsx`) can put an element in its first
+ *      frame, and only once it is running and able to play it.
+ *   2. Only `transform` and `opacity` move, so nothing reflows and nothing on
+ *      the page shifts. The one exception is the cycle chart's line, which
+ *      draws with `stroke-dashoffset` inside its own fixed box.
+ *   3. Each scene plays once and ends within five seconds (WCAG 2.2.2).
+ *
+ *   data-reveal   a block that rises into place as it scrolls in.
+ *   data-scene    a mockup whose parts act something out.
+ *   `armed`       waiting in the first frame.  `play`  running.
+ */
+
+/*
+ * The landing page is dark whatever theme the visitor picked inside the app.
+ * Its tokens come from `.dark-mode` on the page's own wrapper; these two cover
+ * what sits outside it: the canvas behind an overscroll, and the scrollbar.
+ */
+html:has([data-landing]) {
+    color-scheme: dark;
+    scrollbar-color: rgb(35 35 37) transparent;
+}
+
+html:has([data-landing]) body {
+    background-color: rgb(9 9 10);
+}
+
+/* The two halves of a crossfade. At rest, the second one is showing. */
+.lp-was,
+.lp-cursor,
+.lp-lifted {
+    opacity: 0;
+}
+
+/* Where the moving card starts, measured from the Done column. */
+.lp-board {
+    --slot: 134px; /* one 126px card and the 8px gap under it */
+    --from-x: 0px;
+    --from-y: calc(-186px - var(--slot));
+    --shift: var(--slot);
+}
+
+/* Side by side: one card width, both columns' padding and the gap between. */
+@media (width >= 48rem) {
+    .lp-board {
+        --from-x: calc(-100% - 24px);
+        --from-y: 0px;
+        --shift: 0px;
+    }
+}
+
+@media screen and (prefers-reduced-motion: no-preference) {
+    html:has([data-landing]) {
+        scroll-behavior: smooth;
+    }
+
+    /* Reveals ------------------------------------------------------------- */
+
+    [data-reveal='armed'] {
+        opacity: 0;
+    }
+
+    [data-reveal='play'] {
+        animation: lp-rise 700ms cubic-bezier(0.2, 0.7, 0.2, 1) var(--delay, 0ms) backwards;
+    }
+
+    /* Scenes -------------------------------------------------------------- */
+
+    [data-scene] :is(.lp-step, .lp-fig, .lp-travel, .lp-lift, .lp-lifted, .lp-close, .lp-open, .lp-shift, .lp-was, .lp-now, .lp-cursor, .lp-press) {
+        animation-duration: var(--run, 700ms);
+        animation-delay: var(--delay, 0ms);
+        animation-fill-mode: both;
+        animation-timing-function: linear;
+    }
+
+    /* `!important` because the shorthands below would switch it back on. */
+    [data-scene='armed'] :not([data-reveal]) {
+        animation-play-state: paused !important;
+    }
+
+    /* A line, a row or a card arriving. `--at` is when, in the scene's time. */
+    [data-scene] .lp-step {
+        animation-name: lp-rise;
+        animation-duration: 450ms;
+        animation-delay: var(--at, 0ms);
+        animation-timing-function: cubic-bezier(0.2, 0.7, 0.2, 1);
+    }
+
+    /* One value giving way to another, in place. */
+    [data-scene] .lp-was {
+        animation-name: lp-fade-out;
+        animation-duration: 200ms;
+        animation-delay: var(--at, 0ms);
+    }
+
+    [data-scene] .lp-now {
+        animation-name: lp-fade-in;
+        animation-duration: 200ms;
+        animation-delay: var(--at, 0ms);
+    }
+
+    [data-scene] .lp-fig {
+        animation-name: lp-settle;
+        animation-duration: 900ms;
+        animation-delay: var(--at, 0ms);
+        animation-timing-function: cubic-bezier(0.2, 0.7, 0.2, 1);
+    }
+
+    /* The board: a card is picked up, carried to Done, and put down. */
+    .lp-board {
+        --run: 3400ms;
+        --delay: 700ms;
+    }
+
+    [data-scene] .lp-travel {
+        animation-name: lp-travel;
+    }
+
+    [data-scene] .lp-lift {
+        animation-name: lp-lift;
+    }
+
+    [data-scene] .lp-lifted {
+        animation-name: lp-lifted;
+    }
+
+    [data-scene] .lp-close {
+        animation-name: lp-close;
+    }
+
+    [data-scene] .lp-open {
+        animation-name: lp-open;
+    }
+
+    [data-scene] .lp-shift {
+        animation-name: lp-shift;
+    }
+
+    [data-scene] .lp-cursor {
+        animation-name: lp-cursor;
+    }
+
+    /* Daily Challenges: the Add button goes down and comes back up. */
+    [data-scene] .lp-press {
+        animation-name: lp-press;
+        animation-duration: 260ms;
+        animation-delay: var(--at, 0ms);
+    }
+
+    /* Pricing: what each team size costs, as a length. */
+    [data-scene] .lp-grow {
+        animation: lp-grow 800ms cubic-bezier(0.2, 0.7, 0.2, 1) var(--at, 0ms) both;
+    }
+
+    /* The cycle chart. `Burndown` draws one polyline over one polygon. */
+    [data-scene] .lp-chart polyline {
+        stroke-dasharray: 240; /* a little over the line's own length */
+        animation: lp-draw 1800ms cubic-bezier(0.5, 0, 0.2, 1) 250ms both;
+    }
+
+    [data-scene] .lp-chart polygon {
+        animation: lp-area 700ms ease-out 1500ms both;
+    }
+
+    [data-scene] .lp-chart circle {
+        animation: lp-fade-in 250ms ease-out 1750ms both;
+    }
+}
+
+@keyframes lp-rise {
+    from {
+        opacity: 0;
+        transform: translateY(12px);
+    }
+}
+
+@keyframes lp-settle {
+    from {
+        opacity: 0;
+        transform: translate(var(--dx, 0px), var(--dy, 0px));
+    }
+}
+
+@keyframes lp-fade-in {
+    from {
+        opacity: 0;
+    }
+    to {
+        opacity: 1;
+    }
+}
+
+@keyframes lp-fade-out {
+    from {
+        opacity: 1;
+    }
+    to {
+        opacity: 0;
+    }
+}
+
+@keyframes lp-travel {
+    0%,
+    24% {
+        transform: translate(var(--from-x), var(--from-y));
+        animation-timing-function: cubic-bezier(0.6, 0, 0.2, 1);
+    }
+    62%,
+    100% {
+        transform: none;
+    }
+}
+
+@keyframes lp-lift {
+    0%,
+    16% {
+        transform: none;
+        animation-timing-function: ease-out;
+    }
+    23%,
+    62% {
+        transform: rotate(1.5deg);
+        animation-timing-function: ease-in-out;
+    }
+    70%,
+    100% {
+        transform: none;
+    }
+}
+
+@keyframes lp-lifted {
+    0%,
+    16% {
+        opacity: 0;
+    }
+    23%,
+    62% {
+        opacity: 1;
+    }
+    70%,
+    100% {
+        opacity: 0;
+    }
+}
+
+@keyframes lp-close {
+    0%,
+    34% {
+        transform: translateY(var(--slot));
+        animation-timing-function: cubic-bezier(0.3, 0, 0.2, 1);
+    }
+    50%,
+    100% {
+        transform: none;
+    }
+}
+
+@keyframes lp-open {
+    0%,
+    40% {
+        transform: translateY(calc(var(--slot) * -1));
+        animation-timing-function: cubic-bezier(0.3, 0, 0.2, 1);
+    }
+    56%,
+    100% {
+        transform: none;
+    }
+}
+
+@keyframes lp-shift {
+    0%,
+    34% {
+        transform: translateY(var(--shift));
+        animation-timing-function: cubic-bezier(0.3, 0, 0.2, 1);
+    }
+    50%,
+    100% {
+        transform: none;
+    }
+}
+
+@keyframes lp-cursor {
+    0% {
+        opacity: 0;
+        transform: translate(72px, 88px);
+        animation-timing-function: cubic-bezier(0.3, 0, 0.2, 1);
+    }
+    6% {
+        opacity: 1;
+    }
+    15%,
+    74% {
+        opacity: 1;
+        transform: none;
+        animation-timing-function: ease-in-out;
+    }
+    100% {
+        opacity: 0;
+        transform: translate(48px, 72px);
+    }
+}
+
+@keyframes lp-press {
+    50% {
+        transform: scale(0.94);
+    }
+}
+
+@keyframes lp-grow {
+    from {
+        transform: scaleX(0);
+    }
+}
+
+@keyframes lp-draw {
+    from {
+        stroke-dashoffset: 240;
+    }
+    to {
+        stroke-dashoffset: 0;
+    }
+}
+
+@keyframes lp-area {
+    from {
+        opacity: 0;
+    }
+    to {
+        opacity: 0.18;
+    }
+}
