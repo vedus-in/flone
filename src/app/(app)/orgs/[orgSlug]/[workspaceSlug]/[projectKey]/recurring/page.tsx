@@ -1,3 +1,4 @@
+import { Fragment } from 'react';
 import type { Metadata } from 'next';
 import { Priority, Role, TicketRepeat } from '@prisma/client';
 
@@ -21,7 +22,13 @@ import { ImageAttachTextarea } from '@/components/image-attach';
 import { atLeast, loadPage, requireProjectByKey } from '@/lib/authz';
 import { prisma } from '@/lib/db';
 import { PRIORITY_LABEL, PRIORITY_ORDER, colorClass } from '@/lib/model';
-import { TICKET_REPEAT_LABEL, formatLocal, formatOffset, formatWhen } from '@/lib/reminder-math';
+import {
+  TICKET_REPEAT_LABEL,
+  formatLocal,
+  formatOffset,
+  formatWhen,
+  nextOccurrence,
+} from '@/lib/reminder-math';
 import { ActionForm } from '../../../../../action-form';
 import { RunAtField } from '../../../reminders/run-at-field';
 import { TzOffsetField } from '../../../reminders/tz-offset-field';
@@ -366,6 +373,15 @@ export default async function RecurringPage({ params }: { params: Promise<Params
                       editor instead. */}
                   <div className="relative z-10 has-[details[open]]:z-20">
                     <RowMenu label={`More actions for "${template.title}"`}>
+                      <DialogTriggerButton name={`edit-${template.id}`} className={MENU_ITEM_CLASS}>
+                        Edit
+                      </DialogTriggerButton>
+                      <DialogTriggerButton
+                        name={`schedule-${template.id}`}
+                        className={MENU_ITEM_CLASS}
+                      >
+                        Change schedule
+                      </DialogTriggerButton>
                       {/* Any member may pause or resume: it is the assignee's
                           escape hatch when a template is filling their board,
                           and nothing is lost by it. */}
@@ -486,99 +502,114 @@ export default async function RecurringPage({ params }: { params: Promise<Params
         </ActionForm>
       </PageDialog>
 
-      {/* TWO FORMS IN EACH, NOT ONE. Content and schedule are separate submits
-          so neither can half-write the other's columns -- see the header
-          comment in `actions.ts` for the failure mode and for why the design's
-          "one form, full replace" cannot work. */}
+      {/* TWO DIALOGS EACH, NOT ONE. Content and schedule are separate submits so
+          neither can half-write the other's columns -- see the header comment in
+          `actions.ts`. Sharing a dialog, saving one dropped whatever had been
+          typed into the other. */}
       {templates.map((template) => (
-        <PageDialog
-          key={template.id}
-          name={`edit-${template.id}`}
-          title="Edit recurring issue"
-          description="Changes every issue it creates from now on. The ones already created stay as they are."
-          className="sm:max-w-xl"
-        >
-          <ActionForm
-            action={updateRecurringTicket}
-            className="flex flex-col gap-5"
-            dismissOnSuccess
-            aria-label={`Edit "${template.title}"`}
+        <Fragment key={template.id}>
+          <PageDialog
+            name={`edit-${template.id}`}
+            title="Edit recurring issue"
+            description="Changes every issue it creates from now on. The ones already created stay as they are."
+            className="sm:max-w-xl"
           >
-            {scope}
-            <input type="hidden" name="part" value="CONTENT" />
-            <input type="hidden" name="recurringTicketId" value={template.id} />
+            <ActionForm
+              action={updateRecurringTicket}
+              className="flex flex-col gap-5"
+              dismissOnSuccess
+              aria-label={`Edit "${template.title}"`}
+            >
+              {scope}
+              <input type="hidden" name="part" value="CONTENT" />
+              <input type="hidden" name="recurringTicketId" value={template.id} />
 
-            <Field htmlFor={`${template.id}-title`} label="Title">
-              <Input
-                id={`${template.id}-title`}
-                name="title"
-                required
-                maxLength={160}
-                autoComplete="off"
-                defaultValue={template.title}
+              <Field htmlFor={`${template.id}-title`} label="Title">
+                <Input
+                  id={`${template.id}-title`}
+                  name="title"
+                  required
+                  maxLength={160}
+                  autoComplete="off"
+                  defaultValue={template.title}
+                />
+              </Field>
+
+              <Field htmlFor={`${template.id}-description`} label="Description">
+                <ImageAttachTextarea
+                  target={{ projectId: ctx.project.id }}
+                  id={`${template.id}-description`}
+                  name="description"
+                  rows={6}
+                  maxLength={10000}
+                  defaultValue={template.description ?? ''}
+                />
+              </Field>
+
+              <div className="grid gap-x-4 gap-y-5 sm:grid-cols-2">
+                <AssigneeSelect
+                  idPrefix={template.id}
+                  members={members}
+                  viewerId={ctx.user.id}
+                  value={template.assigneeId ?? ''}
+                />
+                <PrioritySelect idPrefix={template.id} value={template.priority} />
+              </div>
+
+              <LabelPicker
+                labels={labels}
+                checked={new Set(template.labels.map((label) => label.id))}
               />
-            </Field>
 
-            <Field htmlFor={`${template.id}-description`} label="Description">
-              <ImageAttachTextarea
-                target={{ projectId: ctx.project.id }}
-                id={`${template.id}-description`}
-                name="description"
-                rows={6}
-                maxLength={10000}
-                defaultValue={template.description ?? ''}
-              />
-            </Field>
+              <DialogActions>
+                <SubmitButton pendingLabel="Saving...">Save</SubmitButton>
+              </DialogActions>
+            </ActionForm>
+          </PageDialog>
 
-            <div className="grid gap-x-4 gap-y-5 sm:grid-cols-2">
-              <AssigneeSelect
-                idPrefix={template.id}
-                members={members}
-                viewerId={ctx.user.id}
-                value={template.assigneeId ?? ''}
-              />
-              <PrioritySelect idPrefix={template.id} value={template.priority} />
-            </div>
-
-            <LabelPicker
-              labels={labels}
-              checked={new Set(template.labels.map((label) => label.id))}
-            />
-
-            <DialogActions>
-              <SubmitButton pendingLabel="Saving...">
-                Save
-              </SubmitButton>
-            </DialogActions>
-          </ActionForm>
-
-          <ActionForm
-            action={updateRecurringTicket}
-            className="flex flex-col gap-4 border-t border-secondary pt-5"
-            dismissOnSuccess
-            aria-label={`Reschedule "${template.title}"`}
+          <PageDialog
+            name={`schedule-${template.id}`}
+            title="Change schedule"
+            description={
+              template.nextRunAt
+                ? template.title
+                : `${template.title}. It stays paused until you resume it.`
+            }
+            className="sm:max-w-xl"
           >
-            <h3 className="text-sm font-medium text-primary">Schedule</h3>
-            {scope}
-            <input type="hidden" name="part" value="SCHEDULE" />
-            <input type="hidden" name="recurringTicketId" value={template.id} />
-            <TzOffsetField />
+            <ActionForm
+              action={updateRecurringTicket}
+              className="flex flex-col gap-5"
+              dismissOnSuccess
+              aria-label={`Reschedule "${template.title}"`}
+            >
+              {scope}
+              <input type="hidden" name="part" value="SCHEDULE" />
+              <input type="hidden" name="recurringTicketId" value={template.id} />
+              <TzOffsetField />
 
-            <div className="grid gap-x-4 gap-y-5 sm:grid-cols-2">
-              <RunAtField
-                label="Next issue"
-                initial={template.nextRunAt?.toISOString()}
-              />
-              <RepeatSelect idPrefix={template.id} value={template.repeat} />
-            </div>
+              <div className="grid gap-x-4 gap-y-5 sm:grid-cols-2">
+                <RunAtField
+                  label="Next issue"
+                  initial={(
+                    template.nextRunAt ??
+                    nextOccurrence(
+                      template.anchorAt,
+                      template.repeat,
+                      new Date(),
+                      template.tzOffsetMinutes,
+                    )
+                  ).toISOString()}
+                />
+                <RepeatSelect idPrefix={template.id} value={template.repeat} />
+              </div>
 
-            <div className="flex justify-end">
-              <SubmitButton color="secondary" size="sm" pendingLabel="Saving...">
-                {template.nextRunAt ? 'Save schedule' : 'Save schedule (stays paused)'}
-              </SubmitButton>
-            </div>
-          </ActionForm>
-        </PageDialog>
+              <DialogActions>
+                <SubmitButton pendingLabel="Saving...">Save schedule</SubmitButton>
+              </DialogActions>
+            </ActionForm>
+          </PageDialog>
+        </Fragment>
       ))}
     </>
   );

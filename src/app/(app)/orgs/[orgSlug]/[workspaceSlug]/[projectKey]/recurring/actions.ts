@@ -277,7 +277,7 @@ export async function updateRecurringTicket(
     // existence oracle.
     const template = await prisma.recurringTicket.findFirst({
       where: { id: input.recurringTicketId, projectId: ctx.project.id },
-      select: { id: true, nextRunAt: true },
+      select: { id: true, nextRunAt: true, anchorAt: true, repeat: true, tzOffsetMinutes: true },
     });
     if (!template) return fail(INVALID_INPUT);
 
@@ -306,6 +306,16 @@ export async function updateRecurringTicket(
 
     const anchored = anchorFor(input.runAt, input.tzOffsetMinutes, input.repeat);
     if ('error' in anchored) return anchored.error;
+
+    // The form opens on the next run. Handed back as it was, that must not become
+    // the anchor: a monthly one set on the 31st, saved in February, would run on
+    // the 28th from then on. To the minute, because that is all the field holds.
+    const upcoming =
+      template.nextRunAt ??
+      nextOccurrence(template.anchorAt, template.repeat, new Date(), template.tzOffsetMinutes);
+    const sameMinute =
+      Math.floor(anchored.anchor.getTime() / 60_000) === Math.floor(upcoming.getTime() / 60_000);
+    if (input.repeat === template.repeat && sameMinute) return ok('Schedule unchanged.');
 
     await prisma.recurringTicket.update({
       where: { id: template.id },
