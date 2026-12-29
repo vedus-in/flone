@@ -579,7 +579,7 @@ export function CommentThread({
             if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
               event.preventDefault();
               // `requestSubmit` ignores the disabled button, and React queues repeats.
-              if (!attach.uploading && !isPending) formRef.current?.requestSubmit();
+              if (!attach.uploading && !isPending && body.trim()) formRef.current?.requestSubmit();
             }
           }}
           {...attach.textareaProps}

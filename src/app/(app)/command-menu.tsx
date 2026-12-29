@@ -220,9 +220,11 @@ export function CommandMenu({ orgs, activeOrg, activeProject, isAdmin, composeHa
   }, [activeOrg, activeProject, compose, go, isAdmin, orgs, projects]);
 
   const visible = useMemo(() => {
-    // With no active project the generic entry only reopens this chooser.
+    // With no active project and several to choose from, the generic entry only
+    // reopens this chooser. With one project it is the only entry there is.
+    const genericCompose = Boolean(activeProject) || projects.length === 1;
     const pool = composeOnly
-      ? commands.filter((command) => command.id.startsWith('compose') && (activeProject || command.id !== 'compose'))
+      ? commands.filter((command) => command.id.startsWith('compose') && (genericCompose || command.id !== 'compose'))
       : commands;
     const filtered = pool.filter((command) => matches(command, query.trim()));
     // A free-text search of the issues, offered whenever there is text -- after
@@ -239,7 +241,7 @@ export function CommandMenu({ orgs, activeOrg, activeProject, isAdmin, composeHa
       });
     }
     return filtered;
-  }, [activeProject, commands, composeOnly, go, query]);
+  }, [activeProject, commands, composeOnly, go, projects, query]);
 
   useEffect(() => setActiveIndex(0), [query, composeOnly, open]);
 
