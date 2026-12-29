@@ -38,8 +38,9 @@ jobs:
     name: web (typecheck, checks, build)
     runs-on: ubuntu-latest
 
-    # Everything here passes without a database EXCEPT six assertions in
-    # `check:email` and the account half of `check:google`. `check:email` skips its token single-use checks when no database is
+    # Everything here passes without a database EXCEPT the account half of
+    # `check:google`, which skips and fails the same way, and six assertions:
+    # `check:email` skips its token single-use checks when no database is
     # reachable and reports 22 instead of 28. Those six prove a one-time email
     # token cannot be spent twice, which is not a check worth having only on the
     # machines that happen to have Postgres running. A throwaway service
@@ -47,7 +48,7 @@ jobs:
     #
     # Off CI that skip exits 0, so a laptop without Postgres still runs the other
     # 22. Here the same skip exits 1 -- `check-email.ts` treats `CI` as "a skipped
-    # check is a failed one", and `check-google.ts` does the same -- so if this service, the URL below or the migrate
+    # check is a failed one" -- so if this service, the URL below or the migrate
     # step breaks, the job goes red instead of quietly proving six fewer things.
     services:
       postgres:
