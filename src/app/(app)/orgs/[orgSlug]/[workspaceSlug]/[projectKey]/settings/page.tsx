@@ -225,9 +225,11 @@ export default async function ProjectSettingsPage({ params }: { params: Promise<
       <PageBody width="wide" className="flex flex-col gap-6">
         <header className="flex flex-col gap-1">
           <h2 className="text-xl font-semibold text-primary">Project settings</h2>
-          <p className="flex flex-wrap items-center gap-2 text-sm text-tertiary">
-            {ctx.project.name} &middot; key
-            <Badge tone="neutral">{ctx.project.key}</Badge>
+          <p className="text-sm text-tertiary">
+            {ctx.project.name} &middot;{' '}
+            <span className="inline-flex items-center gap-2">
+              key <Badge tone="neutral">{ctx.project.key}</Badge>
+            </span>
           </p>
         </header>
 
@@ -575,7 +577,7 @@ export default async function ProjectSettingsPage({ params }: { params: Promise<
                         </option>
                       ))}
                     </SettingsSelect>
-                    <div className="flex basis-full items-center justify-between gap-2 @xl:basis-auto">
+                    <div className="flex basis-full flex-wrap items-center justify-between gap-2 @xl:basis-auto">
                       <ColorSwatches name="color" defaultValue="gray" className="-ms-2 @xl:ms-0" />
                       <SubmitButton pendingLabel="Adding...">Add</SubmitButton>
                     </div>
@@ -661,7 +663,7 @@ export default async function ProjectSettingsPage({ params }: { params: Promise<
                       aria-label="Label name"
                       className={cx(ROW_INPUT_CLASS, 'w-40 flex-1')}
                     />
-                    <div className="flex basis-full items-center justify-between gap-2 @md:basis-auto">
+                    <div className="flex basis-full flex-wrap items-center justify-between gap-2 @md:basis-auto">
                       <ColorSwatches name="color" defaultValue="gray" className="-ms-2 @md:ms-0" />
                       <SubmitButton pendingLabel="Adding...">Add</SubmitButton>
                     </div>

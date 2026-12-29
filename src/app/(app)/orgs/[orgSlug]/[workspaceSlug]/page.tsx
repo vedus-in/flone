@@ -35,7 +35,7 @@ import { createProject } from './actions';
 const ROW =
   'grid grid-cols-[minmax(0,1fr)_3.5rem] items-center gap-3 sm:grid-cols-[minmax(0,1fr)_5rem_4.5rem_4.5rem_5.5rem]';
 
-const UPDATED = new Intl.DateTimeFormat('en', { month: 'short', day: 'numeric' });
+const UPDATED = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
 
 type Params = { orgSlug: string; workspaceSlug: string };
 
