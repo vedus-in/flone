@@ -404,7 +404,7 @@ html:has([data-landing]) body {
             inset: 0 0 0 max(38%, 50% - 11rem);
             min-height: 0;
             margin: 0;
-            mask-image: linear-gradient(to right, transparent 2%, #000 20%), linear-gradient(transparent 4%, #000 20%, #000 76%, transparent 94%);
+            mask-image: linear-gradient(to right, transparent 2%, #000 20%), linear-gradient(transparent 4rem, #000 11rem, #000 calc(100% - 15rem), transparent calc(100% - 9.5rem));
             mask-composite: intersect;
         }
 
