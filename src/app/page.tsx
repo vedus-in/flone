@@ -1,20 +1,25 @@
 import type { Metadata } from 'next';
 import type { ReactNode } from 'react';
+import { Geist_Mono, Nunito_Sans } from 'next/font/google';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
-import { ArrowRight } from '@untitledui/icons';
 import { isHosted } from '@/lib/hosted';
+import { TOOLS } from '@/lib/mcp';
 import { readSession } from '@/lib/session';
-import {
-  AgentsVisual,
-  FigCubes,
-  FigPanels,
-  FigStack,
-  HeroAppMockup,
-  PlanVisual,
-  TrackVisual,
-} from './landing-mockups';
-import { PricingPlans } from './pricing-plans';
+import '@/styles/landing.css';
+import { Access } from './_landing/access';
+import { Connect } from './_landing/connect';
+import { Cycles } from './_landing/cycles';
+import { Hero } from './_landing/hero';
+import { Keyboard } from './_landing/keyboard';
+import { Logo } from './_landing/logo';
+import { Menu } from './_landing/menu';
+import { InView } from './_landing/motion';
+import { Arrow } from './_landing/parts';
+import { PricingPlans } from './_landing/pricing';
+import { Sessions } from './_landing/sessions';
+import last from './_landing/flock-last.avif';
+import sessions from './_landing/sessions.json';
 
 /**
  * SPEC 5 amendment -- `/` is the public landing page. The signed-in dispatcher
@@ -47,127 +52,107 @@ export function generateMetadata(): Metadata {
   };
 }
 
-/* Stagger per make-interfaces-feel-better: semantic chunks ~100ms apart,
-   hero only — the rest of the page holds still, like the reference. */
-const ENTER =
-  'animate-in fade-in slide-in-from-bottom-2 duration-700 fill-mode-backwards motion-reduce:animate-none';
+/* This page's own type: the plain sister of the face the logo is lettered in. */
+const sans = Nunito_Sans({ subsets: ['latin'], display: 'swap', variable: '--lp-sans' });
+const mono = Geist_Mono({ subsets: ['latin'], display: 'swap', variable: '--lp-data' });
 
-/* ≥40px hit area for small text links (skill principle 16). */
-const HIT = "relative before:absolute before:-inset-x-1 before:-inset-y-2.5 before:content-['']";
+const REPO = 'https://github.com/vedus-in/flone';
+const DOCS = `${REPO}/blob/main/docs`;
+const SELF_HOSTING = `${DOCS}/self-hosting.md`;
+const MCP_DOCS = `${DOCS}/mcp.md`;
+const CLI_DOCS = `${REPO}/blob/main/cli/README.md`;
 
-/* No radius here: each caller sets its own, so `rounded-full` on the pill
-   never fights a shared `rounded-sm` (conflicting utilities resolve by
-   stylesheet order, not class order).
+const MCP_CLIENTS = ['Claude Code', 'Claude', 'Cursor', 'Codex', 'Copilot', 'Windsurf'];
 
-   No `outline-none` either: in Tailwind v4 it sets `--tw-outline-style: none`
-   unconditionally, which the `focus-visible:outline-2` ramp then inherits —
-   the ring gets width and color but `outline-style: none`, i.e. an invisible
-   focus indicator. Browsers only draw the default outline on focus, and on
-   focus these utilities fully replace it, so nothing is lost by omitting it. */
-const FOCUS =
-  'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring';
+/** The parts of the app this page has not shown, and the tool an agent uses for each. */
+const REST: Array<[name: string, what: string, tool: string]> = [
+  ['Documents', 'Specs and runbooks beside the work, nested, with a public link when you want one', 'create_document'],
+  ['Saved views', 'Filter the issue list once, name it, and share it with the project', 'create_view'],
+  ['Daily Challenges', 'A private board for today, picked from any project in your organization', 'add_challenge'],
+  ['Recurring issues', 'Daily, weekday, weekly or monthly, already assigned when they appear', 'create_recurring_ticket'],
+  ['Reminders', 'An email to you or your teammates, once, daily or weekly', 'create_reminder'],
+  ['Sub-issues', 'Break an issue down and keep the pieces attached to it', 'update_ticket'],
+  ['Labels', 'One set per project, on issues and in every filter', 'create_label'],
+];
 
-function Container({ children, className = '' }: { children: ReactNode; className?: string }) {
-  return <div className={`mx-auto w-full max-w-6xl px-6 ${className}`}>{children}</div>;
-}
+/* The first two share two thirds of the page. */
+const REST_COLUMNS = 'gap-x-(--gap) lg:grid-cols-[minmax(0,1fr)_minmax(0,2.35fr)_calc((100%_-_2*var(--gap))/3)]';
 
-function NavLink({ href, children }: { href: string; children: ReactNode }) {
+const CONTAINERS: Array<[name: string, image: string, job: string]> = [
+  ['app', 'built from this repo', 'The web app and the MCP server, on port 3000'],
+  ['db', 'postgres:16-alpine', 'Everything you write'],
+  ['cron', 'curlimages/curl:8.11.1', 'Reminders and recurring issues, once a minute'],
+];
+
+const calls = sessions.flatMap(({ spans }) => spans.map(({ ms }) => ms)).sort((a, b) => a - b);
+const MEDIAN_CALL = Math.round(calls[Math.floor(calls.length / 2)]);
+
+/** The headline over two columns and its aside in the third. */
+function Section({
+  id,
+  title,
+  children,
+  aside,
+}: {
+  id?: string;
+  title: string;
+  aside: ReactNode;
+  children: ReactNode;
+}) {
   return (
-    <Link href={href} className={`${HIT} ${FOCUS} rounded-sm text-sm text-tertiary transition-colors hover:text-primary`}>
-      {children}
-    </Link>
+    <section id={id} className="lp-wrap relative scroll-mt-10 pt-28 lg:pt-44">
+      <InView className="lp-thirds items-end gap-y-5!">
+        <h2 className="lp-headline max-w-[46rem] lg:col-span-2 lg:pr-10">{title}</h2>
+        <p className="text-lg leading-7 text-pretty text-(--lp-soft) lg:pl-5">{aside}</p>
+      </InView>
+      <div className="mt-10 lg:mt-16">{children}</div>
+    </section>
   );
 }
 
-function PillLink({ href, children }: { href: string; children: ReactNode }) {
+/** One of three cards: what it says, then the thing itself. */
+function Card({
+  title,
+  text,
+  delay,
+  children,
+}: {
+  title: string;
+  text: string;
+  delay: number;
+  children: ReactNode;
+}) {
   return (
-    <Link
+    <InView delay={delay} className="lp-panel flex min-w-0 flex-col">
+      <div className="border-b border-(--lp-line) p-5 pb-6">
+        <h3 className="lp-title">{title}</h3>
+        <p className="mt-1.5 text-base leading-6 text-pretty text-(--lp-mute)">{text}</p>
+      </div>
+      <div className="grow">{children}</div>
+    </InView>
+  );
+}
+
+function Metric({ value, unit, children }: { value: number; unit: string; children: ReactNode }) {
+  return (
+    <div className="flex flex-col py-5 sm:px-5 lg:py-6 xl:px-6 xl:first:pl-0">
+      <dt className="order-2 mt-3 text-base leading-6 text-pretty text-(--lp-soft)">{children}</dt>
+      <dd className="flex items-baseline gap-2">
+        <span className="lp-figure">{value}</span>
+        <span className="lp-title">{unit}</span>
+      </dd>
+    </div>
+  );
+}
+
+function TextLink({ href, children }: { href: string; children: ReactNode }) {
+  return (
+    <a
       href={href}
-      className={`${FOCUS} relative rounded-full bg-white px-4 py-1.5 text-sm font-medium text-neutral-950 transition-[background-color,scale] before:absolute before:inset-x-0 before:-inset-y-1 before:content-[''] hover:bg-neutral-200 active:scale-[0.96]`}
+      className="relative text-(--lp-text) underline decoration-(--lp-idle) underline-offset-4 transition-colors hover:decoration-(--lp-text)"
     >
       {children}
-    </Link>
-  );
-}
-
-function Wordmark({ muted = false }: { muted?: boolean }) {
-  return (
-    <Link
-      href="/"
-      className={`${FOCUS} relative flex items-center gap-2.5 rounded-md before:absolute before:inset-x-0 before:-inset-y-1.5 before:content-['']`}
-    >
-      <span
-        aria-hidden="true"
-        className="grid size-6 place-items-center rounded-md bg-brand-solid text-xs font-semibold text-white"
-      >
-        K
-      </span>
-      <span className={`text-md font-semibold tracking-tight ${muted ? 'text-tertiary' : 'text-primary'}`}>
-        Flone
-      </span>
-    </Link>
-  );
-}
-
-/** Left heading, right description — the reference's two-column section head. */
-function SectionHead({
-  index,
-  title,
-  children,
-}: {
-  index: string;
-  title: string;
-  children: ReactNode;
-}) {
-  return (
-    <div className="grid gap-8 lg:grid-cols-2 lg:gap-16">
-      <h2 className="max-w-md text-display-sm font-semibold text-balance text-primary sm:text-display-md">
-        {title}
-      </h2>
-      <div className="max-w-md lg:justify-self-end lg:pt-1.5">
-        <p className="text-lg text-pretty text-tertiary">{children}</p>
-        <p className="mt-6 font-mono text-sm text-quaternary">{index}</p>
-      </div>
-    </div>
-  );
-}
-
-/** The numbered sub-feature index the reference closes each chapter with. */
-function SectionIndex({ items }: { items: Array<[string, string]> }) {
-  return (
-    <div className="mt-14 grid max-w-md gap-x-12 gap-y-2.5 sm:grid-cols-2 lg:ml-auto">
-      {items.map(([n, label]) => (
-        <span key={n} className="flex items-baseline gap-3 text-sm">
-          <span className="font-mono text-xs text-quaternary tabular-nums">{n}</span>
-          <span className="text-tertiary">{label}</span>
-        </span>
-      ))}
-    </div>
-  );
-}
-
-function Pillar({
-  fig,
-  title,
-  children,
-  illustration,
-}: {
-  fig: string;
-  title: string;
-  children: ReactNode;
-  illustration: ReactNode;
-}) {
-  return (
-    <div className="flex flex-col sm:px-8 sm:first:pl-0 sm:last:pr-0">
-      <span className="font-mono text-[10px] tracking-widest text-quaternary uppercase">{fig}</span>
-      <div aria-hidden="true" className="my-8 flex h-40 items-center">
-        {illustration}
-      </div>
-      {/* h2, not h3: these are the first headings after the page h1, and the
-          statement above them is a paragraph — an h3 here skips a level. */}
-      <h2 className="text-sm font-semibold text-primary">{title}</h2>
-      <p className="mt-2 text-sm text-pretty text-tertiary">{children}</p>
-    </div>
+    </a>
   );
 }
 
@@ -177,215 +162,289 @@ export default async function LandingPage() {
 
   const hosted = isHosted();
   const signUp = hosted ? 'Join the beta' : 'Sign up';
+  const start = hosted ? signUp : 'Start your board';
+
+  const links: Array<[label: string, href: string]> = [
+    ['Agents', '#agents'],
+    ['Keyboard', '#keyboard'],
+    ['Self-hosting', '#self-hosting'],
+    ...(hosted ? ([['Pricing', '#pricing']] as Array<[string, string]>) : []),
+    ['GitHub', REPO],
+  ];
+
+  const footer: Array<{ title: string; links: Array<[label: string, href: string]> }> = [
+    { title: 'Product', links: links.slice(0, -1) },
+    {
+      title: 'Docs',
+      links: [
+        ['Self-hosting guide', SELF_HOSTING],
+        ['MCP access', MCP_DOCS],
+        ['Command line', CLI_DOCS],
+        ['Development', `${DOCS}/development.md`],
+      ],
+    },
+    {
+      title: 'Project',
+      links: [
+        ['GitHub', REPO],
+        ['Report an issue', `${REPO}/issues`],
+        ['Security', `${REPO}/blob/main/SECURITY.md`],
+        ['License', `${REPO}/blob/main/LICENSE`],
+      ],
+    },
+    {
+      title: 'Account',
+      links: [
+        ['Log in', '/login'],
+        [signUp, '/register'],
+      ],
+    },
+  ];
 
   return (
-    <div className="flex min-h-dvh flex-col">
-      <header className="sticky top-0 z-50 border-b border-white/5 bg-primary/80 backdrop-blur-md">
-        <Container className="flex h-16 items-center justify-between">
-          <Wordmark />
-          <nav aria-label="Sections" className="hidden items-center gap-8 md:flex">
-            <NavLink href="#track">Track</NavLink>
-            <NavLink href="#plan">Plan</NavLink>
-            <NavLink href="#agents">Agents</NavLink>
-            {hosted ? <NavLink href="#pricing">Pricing</NavLink> : null}
+    // Always green, whatever theme was picked in the app: `data-landing` is what
+    // `landing.css` uses to carry that to the canvas outside this element.
+    <div data-landing className={`${sans.variable} ${mono.variable} min-h-dvh overflow-x-clip antialiased`}>
+      <header className="lp-header">
+        <div className="lp-wrap flex h-full items-center justify-between lg:grid lg:grid-cols-[1fr_auto_1fr]">
+          <Link href="/" className="justify-self-start">
+            <Logo className="h-11 lg:h-13" />
+          </Link>
+          <nav aria-label="Sections" className="flex items-center gap-5 max-lg:hidden xl:gap-8">
+            {links.map(([label, href]) => (
+              <a key={href} href={href} className="relative text-base leading-6 font-medium whitespace-nowrap transition-colors before:absolute before:-inset-x-2 before:-inset-y-2 before:content-[''] hover:text-(--lp-mute)">
+                {label}
+              </a>
+            ))}
           </nav>
-          <nav aria-label="Account" className="flex items-center gap-6">
-            <NavLink href="/login">Log in</NavLink>
-            <PillLink href="/register">{signUp}</PillLink>
-          </nav>
-        </Container>
+          <div className="flex items-center gap-5 justify-self-end max-lg:hidden xl:gap-6">
+            <Link href="/login" className="relative text-base leading-6 font-medium whitespace-nowrap transition-colors before:absolute before:-inset-2 before:content-[''] hover:text-(--lp-mute)">
+              Log in
+            </Link>
+            <Link href="/register" className="lp-btn">
+              {signUp} <Arrow />
+            </Link>
+          </div>
+          <Menu links={[...links, ['Log in', '/login']]} action={start} />
+        </div>
       </header>
 
-      <main className="flex-1">
-        {/* Hero — no buttons, like the reference: headline, one line of
-            positioning, the announcement link, then the product itself. */}
-        <section className="pt-20 sm:pt-28">
-          <Container>
-            <div className="flex flex-col gap-10 lg:flex-row lg:items-end lg:justify-between">
-              <div>
-                <h1
-                  className={`max-w-2xl text-display-md font-semibold text-balance text-primary sm:text-display-lg lg:text-display-xl ${ENTER}`}
-                >
-                  The kanban system for teams and agents
-                </h1>
-                <p className={`mt-6 max-w-md text-md text-pretty text-tertiary ${ENTER} delay-100`}>
-                  Purpose-built for planning and shipping. Small enough to stay honest, open enough
-                  for the agents you work with.
-                </p>
-              </div>
-              <Link
-                href="#track"
-                className={`${HIT} ${FOCUS} flex items-center gap-3 rounded-sm text-sm ${ENTER} delay-200`}
-              >
-                <span className="font-medium text-primary">New</span>
-                <span className="text-tertiary transition-colors hover:text-primary">
-                  Daily Challenges
-                </span>
-                <ArrowRight aria-hidden="true" className="size-3.5 text-tertiary" />
-              </Link>
-            </div>
-          </Container>
-          <Container className="max-w-7xl">
-            <div aria-hidden="true" className={`mt-16 sm:mt-20 ${ENTER} delay-300`}>
-              <HeroAppMockup />
-            </div>
-          </Container>
-        </section>
+      <main>
+        <Hero>
+          <h1 className="lp-headline lp-headline-top">Get the whole flock moving.</h1>
+          <p className="mt-7 max-w-[31rem] text-lg lg:max-w-[min(31rem,36vw)] leading-7 text-pretty text-(--lp-soft) xl:text-xl xl:leading-8">
+            Flone is an open-source kanban tracker for small teams. People and AI agents work on the same board, and an
+            agent gets your permissions and nothing more.
+          </p>
+          <div className="mt-8 flex flex-wrap gap-3">
+            <Link href="/register" className="lp-btn lp-btn-large">
+              {start} <Arrow />
+            </Link>
+            <a href={SELF_HOSTING} className="lp-btn lp-btn-large lp-btn-quiet">
+              Host it yourself
+            </a>
+          </div>
+        </Hero>
 
-        {/* Compatibility row — the one claim we can make instead of a logo
-            cloud: the MCP server speaks to every client. */}
-        <section className="pt-24 pb-4 sm:pt-32">
-          <Container className="text-center">
-            <p className="font-mono text-[11px] tracking-widest text-quaternary uppercase">
-              Works with any MCP client
-            </p>
-            <p className="mt-5 flex flex-wrap items-center justify-center gap-x-10 gap-y-3 text-sm font-medium text-tertiary">
-              <span>Claude Code</span>
-              <span>Claude</span>
-              <span>Cursor</span>
-              <span>Codex</span>
-              <span>Copilot</span>
-              <span>Windsurf</span>
-            </p>
-          </Container>
-        </section>
-
-        {/* Two-tone statement + pillars. */}
-        <section className="py-24 sm:py-32">
-          <Container>
-            <p className="max-w-4xl text-display-xs font-semibold text-pretty sm:text-display-sm">
-              <span className="text-primary">A deliberately small tracker. </span>
-              <span className="text-quaternary">
-                Built for compact teams working alongside agents, Flone keeps planning honest and
-                shipping quick — boards, cycles, and nothing you have to administer.
-              </span>
-            </p>
-            <div className="mt-20 grid gap-12 sm:grid-cols-3 sm:gap-0 sm:divide-x sm:divide-white/5">
-              <Pillar fig="Fig 0.1" title="Purpose-built" illustration={<FigStack />}>
-                Shaped by how small teams actually ship: boards, issues and cycles — no plugin
-                marketplace, no admin console.
-              </Pillar>
-              <Pillar fig="Fig 0.2" title="Powered by agents" illustration={<FigCubes />}>
-                Humans and agents work the same issues through the same rules. From filing a bug to
-                moving the card to Done.
-              </Pillar>
-              <Pillar fig="Fig 0.3" title="Designed for speed" illustration={<FigPanels />}>
-                Server-rendered and keyboard-first. Less noise, fewer clicks, and momentum that
-                survives Monday.
-              </Pillar>
-            </div>
-          </Container>
-        </section>
-
-        {/* 1.0 Track */}
-        <section id="track" className="scroll-mt-24 py-24 sm:py-32">
-          <Container>
-            <SectionHead index="1.0 Track" title="Make the day's work obvious">
-              Boards that stay current, issues that carry their own context, and a personal Daily
-              Challenges board that cuts across every project you're part of.
-            </SectionHead>
-            <div aria-hidden="true" className="mt-16">
-              <TrackVisual />
-            </div>
-            <SectionIndex
-              items={[
-                ['1.1', 'Boards'],
-                ['1.2', 'Issues'],
-                ['1.3', 'Saved views'],
-                ['1.4', 'Daily Challenges'],
-              ]}
-            />
-          </Container>
-        </section>
-
-        {/* 2.0 Plan */}
-        <section id="plan" className="scroll-mt-24 py-24 sm:py-32">
-          <Container>
-            <SectionHead index="2.0 Plan" title="Define the cycle ahead">
-              Timeboxed cycles with a burndown that draws itself. See what's current, what's
-              upcoming and what slipped — without calling a status meeting.
-            </SectionHead>
-            <div aria-hidden="true" className="mt-16">
-              <PlanVisual />
-            </div>
-            <SectionIndex
-              items={[
-                ['2.1', 'Cycles'],
-                ['2.2', 'Burndown'],
-                ['2.3', 'Workspaces'],
-                ['2.4', 'Projects'],
-              ]}
-            />
-          </Container>
-        </section>
-
-        {/* 3.0 Agents */}
-        <section id="agents" className="scroll-mt-24 py-24 sm:py-32">
-          <Container>
-            <SectionHead index="3.0 Agents" title="Move work forward across teams and agents">
-              Hand Claude — or any MCP client — a token and let it file, move and search issues
-              alongside your team. Every action is scoped to its own membership, like any other
-              teammate.
-            </SectionHead>
-            <div aria-hidden="true" className="mt-16">
-              <AgentsVisual />
-            </div>
-            <SectionIndex
-              items={[
-                ['3.1', 'MCP server'],
-                ['3.2', 'API tokens'],
-                ['3.3', 'Comments'],
-                ['3.4', 'Email'],
-              ]}
-            />
-          </Container>
-        </section>
-
-        {/* 4.0 Pricing, on flone.run only: a self-hosted copy has no prices. */}
-        {hosted ? (
-          <section id="pricing" className="scroll-mt-24 py-24 sm:py-32">
-            <Container>
-              <SectionHead index="4.0 Pricing" title="Free on your own, simple with a team">
-                Two plans, priced by the number of people. Agents work through a person&apos;s
-                token, so they do not count as extra people.
-              </SectionHead>
-              <div className="mt-16">
-                <PricingPlans />
-              </div>
-            </Container>
+        <div>
+          {/* Not customers: programs that speak MCP. */}
+          <section aria-label="Works with" className="lp-wrap lp-thirds relative pt-14 lg:pt-20">
+            <ul className="flex flex-wrap items-baseline gap-x-7 gap-y-2.5 lg:col-span-2 lg:pr-10">
+              <li className="w-full text-base text-(--lp-mute)">Works with any MCP client</li>
+              {MCP_CLIENTS.map((client) => (
+                <li key={client} className="lp-title whitespace-nowrap">
+                  {client}
+                </li>
+              ))}
+            </ul>
           </section>
-        ) : null}
 
-        {/* Closing CTA */}
-        <section className="py-24 sm:py-32">
-          <Container>
-            <h2 className="text-display-sm font-semibold text-balance text-primary">
-              Plan less. Ship more.
-            </h2>
-            <p className="mt-4 max-w-md text-lg text-pretty text-tertiary">
-              Set up an organization in a minute. Invite the team — and the agents — when you're
-              ready.
-            </p>
-            <div className="mt-8 flex flex-wrap items-center gap-6">
-              <PillLink href="/register">{hosted ? signUp : 'Start your board'}</PillLink>
-              <NavLink href="/login">Log in</NavLink>
+          <Section
+            id="agents"
+            title="Ask for the work, not for the clicks."
+            aside="Six requests, and the calls to Flone that carry them out. Every one was run and timed on a production build, leaving out the time an agent spends thinking."
+          >
+            <InView>
+              <Sessions sessions={sessions} />
+            </InView>
+          </Section>
+
+          <section className="lp-wrap lp-thirds mt-(--gap)">
+            <h2 className="sr-only">How Flone keeps a board in order</h2>
+            <Card title="One set of rules" text="A token can do what its owner can. Pick a role and see which calls go through." delay={0}>
+              <Access />
+            </Card>
+            <Card title="Cycles that tidy up" text="When a cycle ends, whatever is unfinished moves to the current one." delay={90}>
+              <Cycles />
+            </Card>
+            <Card title="Connected in one edit" text="Add the server, paste a token, and revoke it whenever you like." delay={180}>
+              <Connect url={hosted ? 'https://flone.run/api/mcp' : 'http://localhost:3000/api/mcp'} />
+            </Card>
+          </section>
+
+          <Section
+            id="keyboard"
+            title="Every shortcut is one key or two."
+            aside="This keyboard works. Press a key on yours, or tap one here. G lights up everywhere you can go."
+          >
+            <InView>
+              <Keyboard />
+            </InView>
+          </Section>
+
+          <Section
+            title="The rest of the board."
+            aside="You can use all of it from the app. An agent can too, through the tool named with each one."
+          >
+            <InView>
+              <div role="table" aria-label="More of Flone" className="lp-mono border-y border-(--lp-line)">
+                <div role="row" className={`grid h-11 items-center border-b border-(--lp-line) text-(--lp-mute) max-lg:hidden ${REST_COLUMNS}`}>
+                  <span role="columnheader">PART</span>
+                  <span role="columnheader">WHAT IT DOES</span>
+                  <span role="columnheader" className="lg:pl-5">
+                    TOOL
+                  </span>
+                </div>
+                {REST.map(([name, what, tool]) => (
+                  <div
+                    key={name}
+                    role="row"
+                    className={`grid gap-y-1.5 py-4 not-last:border-b not-last:border-(--lp-hair) lg:min-h-16 lg:items-center lg:py-2 ${REST_COLUMNS}`}
+                  >
+                    <span role="cell" className="lp-title">
+                      {name}
+                    </span>
+                    <span role="cell" className="font-(family-name:--lp-sans) text-base leading-6 text-pretty text-(--lp-soft) lg:pr-10">
+                      {what}
+                    </span>
+                    <span role="cell" className="lg:pl-5">
+                      {tool}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </InView>
+          </Section>
+
+          <Section
+            id="self-hosting"
+            title="Run it on your own machine."
+            aside={
+              <>
+                One Compose file, no license key and nothing switched off. The{' '}
+                <TextLink href={SELF_HOSTING}>guide</TextLink> covers email, HTTPS and backups, and there is a one-click
+                deploy for Railway.
+              </>
+            }
+          >
+            <InView className="lp-thirds">
+              <div className="lp-panel flex min-w-0 flex-col">
+                <p className="lp-mono flex h-11 items-center border-b border-(--lp-line) px-5 text-(--lp-mute)">flone/</p>
+                <pre className="lp-mono lp-scroll grow overflow-x-auto p-5 leading-7">
+                  <code>
+                    <span className="text-(--lp-mute)"># set a password, a URL and an SMTP server</span>
+                    {'\n'}cp .env.docker.example .env{'\n\n'}
+                    <span className="text-(--lp-mute)"># start everything</span>
+                    {'\n'}docker compose up -d
+                  </code>
+                </pre>
+              </div>
+              <div role="table" aria-label="What Compose starts" className="lp-panel lp-mono min-w-0 lg:col-span-2">
+                <div role="row" className="grid h-11 grid-cols-[4rem_14rem_minmax(0,1fr)] items-center gap-5 border-b border-(--lp-line) px-5 text-(--lp-mute) max-md:hidden">
+                  <span role="columnheader">NAME</span>
+                  <span role="columnheader">IMAGE</span>
+                  <span role="columnheader">JOB</span>
+                </div>
+                {CONTAINERS.map(([name, image, job]) => (
+                  <div
+                    key={name}
+                    role="row"
+                    className="grid grid-cols-[4rem_minmax(0,1fr)] items-center gap-x-5 gap-y-1 px-5 py-4 not-last:border-b not-last:border-(--lp-hair) md:grid-cols-[4rem_14rem_minmax(0,1fr)]"
+                  >
+                    <span role="cell" className="font-medium">
+                      {name}
+                    </span>
+                    <span role="cell" className="text-(--lp-soft)">
+                      {image}
+                    </span>
+                    <span role="cell" className="text-pretty text-(--lp-mute) max-md:col-start-2">
+                      {job}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </InView>
+
+            <InView className="mt-(--gap)">
+              <dl className="lp-cells sm:grid-cols-2 xl:grid-cols-4">
+                <Metric value={TOOLS.length} unit="tools">
+                  On the MCP server, all behind the web app’s own permission checks
+                </Metric>
+                <Metric value={MEDIAN_CALL} unit="ms">
+                  For the middle one of the {calls.length} calls recorded above
+                </Metric>
+                <Metric value={CONTAINERS.length} unit="containers">
+                  And your data is in just one of them, a plain Postgres
+                </Metric>
+                <Metric value={100} unit="%">
+                  Of the code is public, <TextLink href={`${REPO}/blob/main/LICENSE`}>under the AGPL</TextLink>
+                </Metric>
+              </dl>
+            </InView>
+          </Section>
+
+          {/* On flone.run only: a self-hosted copy has no prices. */}
+          {hosted ? (
+            <Section
+              id="pricing"
+              title="Free on your own, simple with a team."
+              aside="Two plans, priced by the number of people."
+            >
+              <PricingPlans />
+            </Section>
+          ) : null}
+
+        </div>
+
+        <section className="lp-close">
+          <div aria-hidden="true" className="lp-film">
+            <img src={last.src} width={last.width} height={last.height} alt="" loading="lazy" />
+          </div>
+          <div className="lp-wrap">
+            <h2 className="lp-headline lp-headline-top max-w-[7em]">Now get yours moving.</h2>
+            <div className="mt-9 flex flex-wrap gap-3">
+              <Link href="/register" className="lp-btn lp-btn-large">
+                {start} <Arrow />
+              </Link>
+              <a href={REPO} className="lp-btn lp-btn-large lp-btn-quiet">
+                Read the code
+              </a>
             </div>
-          </Container>
+          </div>
         </section>
       </main>
 
-      <footer className="border-t border-white/5">
-        <Container className="flex flex-wrap items-center justify-between gap-4 py-8">
-          <Wordmark muted />
-          <nav aria-label="Footer" className="flex items-center gap-8 text-sm text-tertiary">
-            <Link className={`${HIT} ${FOCUS} rounded-sm transition-colors hover:text-secondary`} href="/login">
-              Log in
-            </Link>
-            <Link className={`${HIT} ${FOCUS} rounded-sm transition-colors hover:text-secondary`} href="/register">
-              {signUp}
-            </Link>
-          </nav>
-        </Container>
+      <footer className="bg-(--lp-ink)">
+        <div className="lp-wrap grid grid-cols-2 gap-x-6 gap-y-10 py-14 md:grid-cols-4 lg:grid-cols-[1fr_repeat(4,9rem)] xl:grid-cols-[1fr_repeat(4,11rem)]">
+          <div className="max-lg:col-span-full">
+            <Logo className="h-12" />
+            <p className="lp-mono mt-5 text-(--lp-mute)">Open source, AGPL-3.0</p>
+          </div>
+          {footer.map(({ title, links: entries }) => (
+            <nav key={title} aria-label={title}>
+              <h2 className="lp-mono text-(--lp-mute)">{title}</h2>
+              <ul className="mt-4 flex flex-col gap-2.5">
+                {entries.map(([label, href]) => (
+                  <li key={label} className="flex">
+                    <Link href={href} className="relative text-base leading-6 transition-colors before:absolute before:-inset-x-1 before:-inset-y-[5px] before:content-[''] hover:text-(--lp-mute)">
+                      {label}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </nav>
+          ))}
+        </div>
       </footer>
     </div>
   );

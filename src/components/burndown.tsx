@@ -89,18 +89,18 @@ export function Burndown({
           opacity="0.7"
         />
 
-        <polygon points={area} className="fill-warning-solid" opacity="0.18" />
+        <polygon points={area} className="fill-status-warning" opacity="0.18" />
         <polyline
           points={line}
           fill="none"
-          className="stroke-warning-solid"
+          className="stroke-status-warning"
           strokeWidth="1.75"
           strokeLinejoin="round"
           strokeLinecap="round"
         />
 
         {/* Where we are now. */}
-        <circle cx={nowX} cy={y(ordered.length)} r="2.5" className="fill-warning-solid" />
+        <circle cx={nowX} cy={y(ordered.length)} r="2.5" className="fill-status-warning" />
       </svg>
 
       <figcaption className="flex items-center justify-between text-[0.6875rem] text-tertiary tabular-nums">
