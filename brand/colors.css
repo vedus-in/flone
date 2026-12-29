@@ -1,0 +1,56 @@
+/* Flone brand colours. Ratios are listed in README.md. */
+:root {
+  /* Pine: the brand colour. 600 is the core. */
+  --flone-pine-50: #EDFAF7;
+  --flone-pine-100: #D7F4ED;
+  --flone-pine-200: #B2E8DB;
+  --flone-pine-300: #81D3C1;
+  --flone-pine-400: #50B6A2;
+  --flone-pine-500: #1B806F;
+  --flone-pine-600: #0B6B5C;
+  --flone-pine-700: #075549;
+  --flone-pine-800: #074339;
+  --flone-pine-900: #07322A;
+  --flone-pine-950: #041F19;
+
+  /* Apricot: the card. 400 on pine or dark, 500 on light. */
+  --flone-apricot-200: #FFE3C4;
+  --flone-apricot-400: #FFB469;
+  --flone-apricot-500: #E8862E;
+  --flone-apricot-800: #8A4108;
+
+  /* Neutrals: greys with a trace of pine. */
+  --flone-neutral-0: #FFFFFF;
+  --flone-neutral-50: #F6FAF9;
+  --flone-neutral-100: #F0F3F2;
+  --flone-neutral-200: #E3E7E6;
+  --flone-neutral-300: #CFD6D4;
+  --flone-neutral-400: #9CA3A1;
+  --flone-neutral-500: #676D6B;
+  --flone-neutral-600: #515755;
+  --flone-neutral-700: #393F3D;
+  --flone-neutral-800: #242928;
+  --flone-neutral-850: #191E1D;
+  --flone-neutral-900: #111615;
+  --flone-neutral-950: #0A0E0D;
+
+  /* Light theme */
+  --flone-light-background: #FFFFFF;
+  --flone-light-surface: #F0F3F2;
+  --flone-light-border: #E3E7E6;
+  --flone-light-text: #111615;
+  --flone-light-text-quiet: #676D6B;
+  --flone-light-link: #0B6B5C;
+  --flone-light-button: #0B6B5C;
+  --flone-light-button-text: #FFFFFF;
+
+  /* Dark theme */
+  --flone-dark-background: #111615;
+  --flone-dark-surface: #191E1D;
+  --flone-dark-border: #242928;
+  --flone-dark-text: #F6FAF9;
+  --flone-dark-text-quiet: #9CA3A1;
+  --flone-dark-link: #50B6A2;
+  --flone-dark-button: #1B806F;
+  --flone-dark-button-text: #FFFFFF;
+}
