@@ -1,8 +1,4 @@
-/** The bird out of the logo, in the logo's own units. */
-export const BIRD = {
-  /** Where it stands, and the hip its body turns on. */
-  leg: 101,
-  hip: 140,
+const BIRD = {
   body: 'M18 84C40 98 62 86 92 86H112C124 86 128 94 126 104C122 132 100 148 76 146C46 144 24 118 18 84Z',
   wing: 'M34 104C54 110 68 100 88 102C100 103 104 112 98 120C88 134 52 132 34 104Z',
   beak: 'M140 54H160V62C160 78 154 86 144 92C146 80 142 74 140 70Z',

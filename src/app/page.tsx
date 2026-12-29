@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import type { ReactNode } from 'react';
-import { Geist_Mono, Nunito, Nunito_Sans } from 'next/font/google';
+import { Geist_Mono, Nunito_Sans } from 'next/font/google';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { isHosted } from '@/lib/hosted';
@@ -8,7 +8,6 @@ import { TOOLS } from '@/lib/mcp';
 import { readSession } from '@/lib/session';
 import '@/styles/landing.css';
 import { Access } from './_landing/access';
-import { Bed } from './_landing/bed';
 import { Connect } from './_landing/connect';
 import { Cycles } from './_landing/cycles';
 import { Hero } from './_landing/hero';
@@ -19,7 +18,7 @@ import { InView } from './_landing/motion';
 import { Arrow } from './_landing/parts';
 import { PricingPlans } from './_landing/pricing';
 import { Sessions } from './_landing/sessions';
-import { Shoal } from './_landing/shoal';
+import last from './_landing/flock-last.avif';
 import sessions from './_landing/sessions.json';
 
 /**
@@ -53,8 +52,7 @@ export function generateMetadata(): Metadata {
   };
 }
 
-/* This page's own type. The display face is the one the logo is lettered in. */
-const display = Nunito({ subsets: ['latin'], display: 'swap', variable: '--lp-display' });
+/* This page's own type: the plain sister of the face the logo is lettered in. */
 const sans = Nunito_Sans({ subsets: ['latin'], display: 'swap', variable: '--lp-sans' });
 const mono = Geist_Mono({ subsets: ['latin'], display: 'swap', variable: '--lp-data' });
 
@@ -89,24 +87,20 @@ const CONTAINERS: Array<[name: string, image: string, job: string]> = [
 const calls = sessions.flatMap(({ spans }) => spans.map(({ ms }) => ms)).sort((a, b) => a - b);
 const MEDIAN_CALL = Math.round(calls[Math.floor(calls.length / 2)]);
 
-/** The headline over two columns and its aside in the third, past the leg. */
+/** The headline over two columns and its aside in the third. */
 function Section({
   id,
   title,
-  shoal,
   children,
   aside,
 }: {
   id?: string;
   title: string;
-  /** Where fish pass above the headline. */
-  shoal?: string;
   aside: ReactNode;
   children: ReactNode;
 }) {
   return (
     <section id={id} className="lp-wrap relative scroll-mt-10 pt-28 lg:pt-44">
-      {shoal ? <Shoal size="few" className={shoal} /> : null}
       <InView className="lp-thirds items-end gap-y-5!">
         <h2 className="lp-headline max-w-[46rem] lg:col-span-2 lg:pr-10">{title}</h2>
         <p className="text-lg leading-7 text-pretty text-(--lp-soft) lg:pl-5">{aside}</p>
@@ -121,18 +115,16 @@ function Card({
   title,
   text,
   delay,
-  dark,
   children,
 }: {
   title: string;
   text: string;
   delay: number;
-  dark?: boolean;
   children: ReactNode;
 }) {
   return (
-    <InView delay={delay} className={`lp-panel flex min-w-0 flex-col ${dark ? '' : 'lp-light'}`}>
-      <div className="lp-light border-b border-(--lp-line) bg-(--lp-card) p-5 pb-6 text-(--lp-text)">
+    <InView delay={delay} className="lp-panel flex min-w-0 flex-col">
+      <div className="border-b border-(--lp-line) p-5 pb-6">
         <h3 className="lp-title">{title}</h3>
         <p className="mt-1.5 text-base leading-6 text-pretty text-(--lp-mute)">{text}</p>
       </div>
@@ -143,7 +135,7 @@ function Card({
 
 function Metric({ value, unit, children }: { value: number; unit: string; children: ReactNode }) {
   return (
-    <div className="flex flex-col p-5 lg:p-6">
+    <div className="flex flex-col py-5 sm:px-5 lg:py-6 xl:px-6 xl:first:pl-0">
       <dt className="order-2 mt-3 text-base leading-6 text-pretty text-(--lp-soft)">{children}</dt>
       <dd className="flex items-baseline gap-2">
         <span className="lp-figure">{value}</span>
@@ -212,7 +204,7 @@ export default async function LandingPage() {
   return (
     // Always green, whatever theme was picked in the app: `data-landing` is what
     // `landing.css` uses to carry that to the canvas outside this element.
-    <div data-landing className={`${display.variable} ${sans.variable} ${mono.variable} min-h-dvh overflow-x-clip antialiased`}>
+    <div data-landing className={`${sans.variable} ${mono.variable} min-h-dvh overflow-x-clip antialiased`}>
       <header className="lp-header">
         <div className="lp-wrap flex h-full items-center justify-between lg:grid lg:grid-cols-[1fr_auto_1fr]">
           <Link href="/" className="justify-self-start">
@@ -239,12 +231,10 @@ export default async function LandingPage() {
 
       <main>
         <Hero>
-          <h1 className="lp-headline lp-headline-top max-w-[15em]">
-            People and agents. <span className="block">One card at a time.</span>
-          </h1>
-          <p className="mt-6 max-w-[30rem] text-lg leading-7 text-pretty md:max-w-[min(42vw,30rem)] xl:text-xl xl:leading-8">
-            Flone is an open-source kanban tracker for small teams. Your AI agents get the same board you do, with your
-            permissions and nothing more.
+          <h1 className="lp-headline lp-headline-top">Get the whole flock moving.</h1>
+          <p className="mt-7 max-w-[31rem] text-lg lg:max-w-[min(31rem,36vw)] leading-7 text-pretty text-(--lp-soft) xl:text-xl xl:leading-8">
+            Flone is an open-source kanban tracker for small teams. People and AI agents work on the same board, and an
+            agent gets your permissions and nothing more.
           </p>
           <div className="mt-8 flex flex-wrap gap-3">
             <Link href="/register" className="lp-btn lp-btn-large">
@@ -256,12 +246,9 @@ export default async function LandingPage() {
           </div>
         </Hero>
 
-        <div className="lp-under">
-          <div aria-hidden="true" className="lp-stem" />
-
+        <div>
           {/* Not customers: programs that speak MCP. */}
           <section aria-label="Works with" className="lp-wrap lp-thirds relative pt-14 lg:pt-20">
-            <Shoal size="few" className="top-16 right-[4%] max-xl:hidden" />
             <ul className="flex flex-wrap items-baseline gap-x-7 gap-y-2.5 lg:col-span-2 lg:pr-10">
               <li className="w-full text-base text-(--lp-mute)">Works with any MCP client</li>
               {MCP_CLIENTS.map((client) => (
@@ -290,7 +277,7 @@ export default async function LandingPage() {
             <Card title="Cycles that tidy up" text="When a cycle ends, whatever is unfinished moves to the current one." delay={90}>
               <Cycles />
             </Card>
-            <Card title="Connected in one edit" text="Add the server, paste a token, and revoke it whenever you like." delay={180} dark>
+            <Card title="Connected in one edit" text="Add the server, paste a token, and revoke it whenever you like." delay={180}>
               <Connect url={hosted ? 'https://flone.run/api/mcp' : 'http://localhost:3000/api/mcp'} />
             </Card>
           </section>
@@ -307,11 +294,9 @@ export default async function LandingPage() {
 
           <Section
             title="The rest of the board."
-            shoal="top-8 right-[8%] lg:top-16 lg:right-[38%]"
             aside="You can use all of it from the app. An agent can too, through the tool named with each one."
           >
             <InView>
-              {/* The tool stands in the third column, on the far side of the leg. */}
               <div role="table" aria-label="More of Flone" className="lp-mono border-y border-(--lp-line)">
                 <div role="row" className={`grid h-11 items-center border-b border-(--lp-line) text-(--lp-mute) max-lg:hidden ${REST_COLUMNS}`}>
                   <span role="columnheader">PART</span>
@@ -364,7 +349,7 @@ export default async function LandingPage() {
                   </code>
                 </pre>
               </div>
-              <div role="table" aria-label="What Compose starts" className="lp-panel lp-light lp-mono min-w-0 lg:col-span-2">
+              <div role="table" aria-label="What Compose starts" className="lp-panel lp-mono min-w-0 lg:col-span-2">
                 <div role="row" className="grid h-11 grid-cols-[4rem_14rem_minmax(0,1fr)] items-center gap-5 border-b border-(--lp-line) px-5 text-(--lp-mute) max-md:hidden">
                   <span role="columnheader">NAME</span>
                   <span role="columnheader">IMAGE</span>
@@ -391,7 +376,7 @@ export default async function LandingPage() {
             </InView>
 
             <InView className="mt-(--gap)">
-              <dl className="lp-cells lp-pink sm:grid-cols-2 xl:grid-cols-4">
+              <dl className="lp-cells sm:grid-cols-2 xl:grid-cols-4">
                 <Metric value={TOOLS.length} unit="tools">
                   On the MCP server, all behind the web app’s own permission checks
                 </Metric>
@@ -413,7 +398,6 @@ export default async function LandingPage() {
             <Section
               id="pricing"
               title="Free on your own, simple with a team."
-              shoal="top-8 right-[10%] lg:top-20 lg:right-[6%]"
               aside="Two plans, priced by the number of people."
             >
               <PricingPlans />
@@ -422,17 +406,22 @@ export default async function LandingPage() {
 
         </div>
 
-        <Bed>
-          <h2 className="lp-headline max-w-[46rem] lg:pr-10">Start with one card.</h2>
-          <div className="mt-8 flex flex-wrap gap-3">
-            <Link href="/register" className="lp-btn lp-btn-large">
-              {start} <Arrow />
-            </Link>
-            <a href={REPO} className="lp-btn lp-btn-large lp-btn-quiet">
-              Read the code
-            </a>
+        <section className="lp-close">
+          <div aria-hidden="true" className="lp-film">
+            <img src={last.src} width={last.width} height={last.height} alt="" loading="lazy" />
           </div>
-        </Bed>
+          <div className="lp-wrap">
+            <h2 className="lp-headline lp-headline-top max-w-[7em]">Now get yours moving.</h2>
+            <div className="mt-9 flex flex-wrap gap-3">
+              <Link href="/register" className="lp-btn lp-btn-large">
+                {start} <Arrow />
+              </Link>
+              <a href={REPO} className="lp-btn lp-btn-large lp-btn-quiet">
+                Read the code
+              </a>
+            </div>
+          </div>
+        </section>
       </main>
 
       <footer className="bg-(--lp-ink)">

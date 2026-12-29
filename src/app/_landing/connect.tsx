@@ -23,7 +23,7 @@ const LOOK = {
 
 export function Connect({ url }: { url: string }) {
   return (
-    <div className="lp-ink flex h-full flex-col">
+    <div className="flex h-full flex-col">
       <p className="lp-mono flex h-11 shrink-0 items-center justify-between gap-4 border-b border-(--lp-line) px-5 text-(--lp-mute)">
         .mcp.json <span className="text-(--lp-text)">+7</span>
       </p>

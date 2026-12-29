@@ -1,14 +1,12 @@
 /**
  * The public landing page (`src/app/page.tsx`), and nothing else.
  *
- * Everything here comes from the logo, a flamingo on one leg in a deep green
- * lagoon. Pink leads and green is the setting. The hero is the surface, the rest
- * of the page is under the water, and the bird's leg (`.lp-stem`) runs down it
- * to the bed. The leg stands where a page of three columns has its second gap,
- * so it doubles as a rule between the columns.
+ * The colours are the logo's, and the picture is a real flock of flamingos in
+ * them. The page is the water they stand in: the film has no edges, because its
+ * own colour is `--lp-paper`. Pink is for what moves or can be pressed.
  *
- * `.lp-light` and `.lp-pink` turn the same names over for panels in those
- * colours. Pink is never small text on them, and never on white.
+ * `.lp-light` turns the names over for the one cream panel. Pink is never small
+ * text on it.
  *
  * Motion follows three rules:
  *
@@ -16,7 +14,7 @@
  *      play something puts it in its first frame, so the page is complete
  *      without JavaScript, with reduced motion and on paper.
  *   2. Only `transform`, `opacity` and colour move. Nothing reflows.
- *   3. Everything plays once and ends within five seconds, except the lagoon,
+ *   3. Everything plays once and ends within five seconds, except the film,
  *      which has a button that stops it (WCAG 2.2.2).
  */
 
@@ -35,12 +33,8 @@ html:has([data-landing]) body {
     --lp-pink: #ff6f9a;
     --lp-wing: #e23b72;
     --lp-paper: #0e3b3e;
-    /* The top of the last picture. */
-    --lp-deep: #0b2d31;
     --lp-ink: #0b2426;
     --lp-cream: #ffe3d6;
-    /* The leg, seen through water. */
-    --lp-sunk: #c75c80;
 
     --lp-text: var(--lp-cream);
     --lp-soft: #dccbc1;
@@ -59,14 +53,13 @@ html:has([data-landing]) body {
 
     --gutter: 1.25rem;
     --gap: 1rem;
-    --stem: clamp(9px, 0.95vw, 16px);
 
     font-family: var(--lp-sans), sans-serif;
     background-color: var(--lp-paper);
     color: var(--lp-text);
 }
 
-[data-landing] :is(.lp-light, .lp-pink) {
+[data-landing] .lp-light {
     --lp-text: var(--lp-ink);
     --lp-soft: #1f4144;
     --lp-mute: #45605f;
@@ -81,26 +74,6 @@ html:has([data-landing]) body {
     --lp-act: var(--lp-ink);
     --lp-act-text: var(--lp-cream);
     --lp-act-over: #1f4144;
-}
-
-[data-landing] .lp-pink {
-    --lp-soft: var(--lp-ink);
-    --lp-mute: var(--lp-ink);
-    --lp-card: var(--lp-pink);
-    --lp-good: var(--lp-ink);
-    --lp-line: rgb(11 36 38 / 0.28);
-}
-
-[data-landing] .lp-ink {
-    --lp-text: var(--lp-cream);
-    --lp-soft: #dccbc1;
-    --lp-mute: #a9b3ad;
-    --lp-good: var(--lp-pink);
-    --lp-line: rgb(255 227 214 / 0.2);
-    --lp-hair: rgb(255 227 214 / 0.1);
-    --lp-idle: rgb(255 227 214 / 0.3);
-    background-color: var(--lp-ink);
-    color: var(--lp-text);
 }
 
 [data-landing] ::selection {
@@ -128,42 +101,44 @@ html:has([data-landing]) body {
     .lp-headline,
     .lp-title,
     .lp-figure {
-        font-family: var(--lp-display), sans-serif;
+        font-family: var(--lp-sans), sans-serif;
         text-wrap: balance;
     }
 
-    /* 38px on a phone to 68px at 1440. */
+    /* 36px on a phone to 60px at 1440. */
     .lp-headline {
-        font-size: clamp(2.375rem, 1.65rem + 2.9vw, 4.5rem);
-        line-height: 1.04;
-        font-weight: 800;
-        letter-spacing: -0.03em;
+        font-size: clamp(2.25rem, 1.75rem + 2.2vw, 4rem);
+        line-height: 1.06;
+        font-weight: 600;
+        letter-spacing: -0.035em;
     }
 
-    /* From 1024px it has to end before the moon begins. */
     .lp-headline-top {
-        font-size: clamp(2rem, 0.9rem + 6.1vw, 3.125rem);
+        font-size: clamp(2.75rem, 1.6rem + 4.6vw, 6rem);
+        line-height: 1;
+        letter-spacing: -0.045em;
     }
 
+    /* Two lines, in the two fifths the picture leaves free. */
     @media (width >= 64rem) {
         .lp-headline-top {
-            font-size: min(5.45vw, 5rem);
+            font-size: min(6.1vw, 6rem);
         }
     }
 
     .lp-title {
-        font-size: 1.375rem;
+        font-size: 1.25rem;
         line-height: 1.75rem;
-        font-weight: 750;
+        font-weight: 600;
         letter-spacing: -0.015em;
     }
 
     .lp-figure {
-        font-size: 4.5rem;
+        font-size: 4rem;
         line-height: 1;
-        font-weight: 800;
-        letter-spacing: -0.045em;
-        font-variant-numeric: lining-nums;
+        font-weight: 500;
+        letter-spacing: -0.05em;
+        font-variant-numeric: lining-nums tabular-nums;
     }
 
     .lp-mono,
@@ -183,7 +158,6 @@ html:has([data-landing]) body {
         padding-inline: var(--gutter);
     }
 
-    /* Three columns, with the leg in the second gap. */
     .lp-thirds {
         display: grid;
         gap: var(--gap);
@@ -195,7 +169,6 @@ html:has([data-landing]) body {
         }
     }
 
-    /* Panels are solid, so the leg goes behind them. */
     .lp-panel {
         overflow: hidden;
         border-radius: 1.25rem;
@@ -330,9 +303,7 @@ html:has([data-landing]) body {
     .lp-cells {
         display: grid;
         overflow: hidden;
-        border-radius: 1.25rem;
-        background-color: var(--lp-card);
-        color: var(--lp-text);
+        border-block: 1px solid var(--lp-line);
     }
 
     .lp-cells > * {
@@ -345,7 +316,7 @@ html:has([data-landing]) body {
         scrollbar-color: var(--lp-idle) transparent;
     }
 
-    /* --- Lagoon ------------------------------------------------------------------ */
+    /* --- Film -------------------------------------------------------------------- */
 
     .lp-header {
         --bar: 4.5rem;
@@ -355,428 +326,166 @@ html:has([data-landing]) body {
         height: var(--bar);
     }
 
-    .lp-hero {
+    .lp-hero,
+    .lp-close {
         position: relative;
         isolation: isolate;
+        display: flex;
+        flex-direction: column;
+        overflow: clip;
+    }
+
+    .lp-hero {
         min-height: 100svh;
-        /* What stands under the text: on a phone the bird, and then only the cards. */
-        padding-block: 6rem 24rem;
+        padding-top: 7rem;
+    }
+
+    .lp-close {
+        min-height: min(100svh, 52rem);
+        padding-block: 7rem;
+    }
+
+    /* It melts into the page on every side, so the flock stands in the page itself. */
+    .lp-film {
+        position: relative;
+        z-index: -1;
+        overflow: hidden;
+        flex: 1 1 22rem;
+        min-height: 20rem;
+        margin-top: 0.5rem;
+        mask-image: linear-gradient(transparent, #000 14%, #000 80%, transparent);
+    }
+
+    /* On a small screen it is shown closer, or the birds would be specks. */
+    .lp-film > * {
+        position: absolute;
+        top: -30%;
+        left: -45%;
+        width: 160%;
+        max-width: none;
+        height: 160%;
+        object-fit: cover;
+        object-position: 50% 40%;
+    }
+
+    .lp-film > video {
+        opacity: 0;
+    }
+
+    .lp-film > video[data-ready] {
+        opacity: 1;
     }
 
     @media (width >= 48rem) {
         .lp-header {
             --bar: 6rem;
         }
-
-        .lp-hero {
-            padding-block: 8rem 15rem;
-        }
     }
 
     @media (width >= 64rem) {
-        .lp-hero {
-            padding-top: clamp(8rem, 19svh, 14rem);
-        }
-    }
-
-    /* `--u` is one unit of the logo, `--sea` how high the near water stands. */
-    .lp-lagoon,
-    .lp-bed {
-        --u: min(0.17cqh, 0.38cqw);
-        --sea: 5.5rem;
-        --water: 224;
-        /* The moon stands behind the bird, and its top stays under the header: 0.44
-           is how high that top is, as a share of the picture's width. */
-        --spot: 0.615;
-        --lift: min(var(--sea) - 1.5rem, 100cqh - 6.5rem - var(--wide) * 0.44);
-        --tall: min(52cqh, 26rem);
-        --sunk: 14px;
-        --pitch: 15.5rem;
-        --leg: 50cqw;
-        /* Wide enough to cover both sides of the leg. */
-        --wide: max(var(--leg) / var(--spot), (100cqw - var(--leg)) / (1 - var(--spot)), var(--tall) * 1344 / 756);
-        position: absolute;
-        inset: 0;
-        z-index: -1;
-        overflow: clip;
-        container-type: size;
-    }
-
-    @media (width >= 48rem) {
-        .lp-lagoon,
-        .lp-bed {
-            --u: min(0.29cqh, 0.2cqw);
-            --sea: 7rem;
-            --water: 206;
-            --tall: 56cqh;
-            --pitch: max(18.5rem, 21cqw);
-            --leg: 66cqw;
-        }
-    }
-
-    @media (width >= 64rem) {
-        .lp-lagoon,
-        .lp-bed {
-            --page: min(100cqw, 100rem);
-            --tall: 0px;
-            --leg: calc(50cqw - var(--page) / 2 + var(--gutter) + (var(--page) - 2 * var(--gutter)) * 2 / 3 + var(--gap) / 6);
-        }
-    }
-
-    .lp-scene {
-        position: absolute;
-        bottom: var(--lift);
-        left: calc(var(--leg) - var(--wide) * var(--spot));
-        width: var(--wide);
-        max-width: none;
-        height: auto;
-        aspect-ratio: 1344 / 756;
-        /* It comes out of the page's own colour, before the moon begins. */
-        --fade: 18%;
-        mask-image: linear-gradient(transparent, #000 var(--fade));
-    }
-
-    .lp-bird {
-        position: absolute;
-        left: calc(var(--leg) - 101 * var(--u));
-        bottom: calc(var(--sea) + (var(--water) - 200) * var(--u));
-        width: calc(200 * var(--u));
-        height: calc(200 * var(--u));
-        overflow: visible;
-    }
-
-    /* Past any usual screen the picture stops growing, and its sides fade out. */
-    @media (width >= 165rem) {
-        .lp-lagoon,
-        .lp-bed {
-            --wide: 175rem;
+        .lp-hero-text {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
         }
 
-        .lp-scene {
-            mask-image: linear-gradient(transparent, #000 var(--fade)), linear-gradient(to right, transparent, #000 12%, #000 88%, transparent);
+        .lp-hero-text > * {
+            max-width: 42%;
+        }
+
+        .lp-close {
+            justify-content: center;
+        }
+
+        .lp-film {
+            position: absolute;
+            /* Clear of the text, also where the page stops growing and the screen does not. */
+            inset: 0 0 0 max(38%, 50% - 11rem);
+            min-height: 0;
+            margin: 0;
+            mask-image: linear-gradient(to right, transparent 2%, #000 20%), linear-gradient(transparent 4%, #000 20%, #000 76%, transparent 94%);
             mask-composite: intersect;
         }
-    }
 
-    /* A shade deeper than in the logo, which never stands in front of a moon. */
-    .lp-beak {
-        fill: #ffb9a3;
-    }
-
-    .lp-eye {
-        transform-box: fill-box;
-        transform-origin: center;
-    }
-
-    /* The leg: in the air, then under water, down the page, and to the bed. */
-    .lp-leg {
-        position: absolute;
-        left: calc(var(--leg) - var(--stem) / 2);
-        bottom: 0;
-        width: var(--stem);
-        height: calc(var(--sea) + (var(--water) - 136) * var(--u));
-        background-color: var(--lp-pink);
-    }
-
-    .lp-water {
-        position: absolute;
-        bottom: 0;
-        left: -480px;
-        right: 0;
-        height: calc(var(--sea) + 8px);
-        background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='480' height='400'%3E%3Cpath d='M0 9C60 9 60 2 120 2S180 9 240 9 300 16 360 16 420 9 480 9V400H0Z' fill='%230e3b3e' fill-opacity='.86'/%3E%3Cpath d='M0 9C60 9 60 2 120 2S180 9 240 9 300 16 360 16 420 9 480 9' fill='none' stroke='%23ffe3d6' stroke-width='2.5' stroke-opacity='.8'/%3E%3C/svg%3E")
-            0 0 / 480px 400px repeat-x;
-    }
-
-    .lp-water-back {
-        left: -640px;
-        height: calc(var(--sea) + 30px);
-        background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='480' height='400'%3E%3Cpath d='M0 9C60 9 60 2 120 2S180 9 240 9 300 16 360 16 420 9 480 9V400H0Z' fill='%2317565a'/%3E%3C/svg%3E");
-    }
-
-    .lp-deep {
-        position: absolute;
-        inset: auto 0 0;
-        height: calc(var(--sea) - 6px);
-        background-image: linear-gradient(transparent, var(--lp-paper) 45%);
-    }
-
-    .lp-deep::after {
-        content: '';
-        position: absolute;
-        inset-block: 0;
-        left: calc(var(--leg) - var(--stem) / 2);
-        width: var(--stem);
-        background-color: var(--lp-sunk);
-        mask-image: linear-gradient(transparent, #000 45%);
-    }
-
-    /* Below the hero a small screen has no room for the leg, so it sinks out of sight. */
-    @media (width < 64rem) {
-        .lp-deep::after {
-            mask-image: linear-gradient(transparent, #000 40%, transparent);
+        .lp-film > * {
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            object-position: 0 40%;
         }
     }
 
-    .lp-ring {
-        position: absolute;
-        left: calc(var(--leg) - 2.75rem);
-        bottom: calc(var(--sea) - 0.9rem);
-        width: 5.5rem;
-        height: 1rem;
-        border: 2px solid var(--lp-cream);
-        border-radius: 50%;
-        opacity: 0.6;
+    /* The board under the flock: what stands, what flies, what is gone. */
+    .lp-tally {
+        padding-block: 1rem 1.5rem;
     }
 
-    .lp-float {
-        --bob: 0;
-        position: absolute;
-        bottom: calc(var(--sea) - var(--sunk));
-        left: calc(var(--leg) + 20 * var(--u));
-        width: 12.75rem;
-        list-style: none;
-        transform: translateX(calc(-50% + var(--at) * var(--pitch)));
+    .lp-tally > dl {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: var(--gap);
     }
 
-    .lp-float > .lp-ticket {
-        transform: translateY(calc(var(--bob) * 3px)) rotate(calc(var(--bob) * 0.9deg));
-    }
-
-    .lp-ticket {
-        --lp-mute: #45605f;
-        display: flex;
-        flex-direction: column;
-        border-radius: 0.875rem;
-        background-color: var(--lp-cream);
-        padding: 0.75rem 0.8125rem calc(0.625rem + var(--sunk));
-        color: var(--lp-ink);
-    }
-
-    .lp-ticket-task {
-        margin-block: 0.25rem 0.625rem;
-        font-family: var(--lp-display), sans-serif;
+    .lp-tally dt {
         font-size: 1rem;
-        line-height: 1.375rem;
-        font-weight: 750;
-        letter-spacing: -0.01em;
-        white-space: nowrap;
-    }
-
-    @media (width >= 48rem) {
-        .lp-float {
-            width: 14.25rem;
-        }
-
-        .lp-ticket-task {
-            font-size: 1.0625rem;
-        }
-    }
-
-    .lp-state {
-        width: 1.125rem;
-        height: 1.125rem;
-        flex: none;
-        overflow: visible;
-    }
-
-    .lp-state > circle {
-        stroke: #45605f;
-    }
-
-    .lp-state > :nth-child(2) {
-        fill: transparent;
-    }
-
-    .lp-state > :nth-child(3) {
-        stroke: transparent;
-    }
-
-    [data-state='now'] .lp-state > circle {
-        stroke: var(--lp-ink);
-    }
-
-    [data-state='now'] .lp-state > :nth-child(2) {
-        fill: var(--lp-ink);
-    }
-
-    [data-state='done'] .lp-state > circle {
-        stroke: var(--lp-wing);
-        fill: var(--lp-wing);
-    }
-
-    [data-state='done'] .lp-state > :nth-child(3) {
-        stroke: #fff;
-    }
-
-    .lp-lagoon-foot {
-        position: absolute;
-        inset: auto 0 1rem;
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        font-size: 0.875rem;
-        line-height: 1.25rem;
+        line-height: 1.5rem;
         color: var(--lp-soft);
     }
 
-    .lp-lagoon-foot button {
+    .lp-tally dd {
+        font-size: clamp(1.75rem, 1.4rem + 1.4vw, 2.75rem);
+        line-height: 1.1;
+        font-weight: 500;
+        letter-spacing: -0.04em;
+        font-variant-numeric: tabular-nums;
+    }
+
+    .lp-tally [data-state='Done'] dd {
+        color: var(--lp-pink);
+    }
+
+    .lp-tally-bar {
+        position: relative;
+        overflow: hidden;
+        height: 6px;
+        margin-top: 0.875rem;
+        border-radius: 2px;
+        background-color: var(--lp-pink);
+    }
+
+    .lp-tally-bar > span {
+        position: absolute;
+        inset: 0;
+        transform-origin: left;
+        background-color: var(--lp-cream);
+    }
+
+    .lp-tally-bar > :last-child {
+        background-color: #4d6b6b;
+    }
+
+    .lp-tally > p {
+        display: flex;
+        justify-content: space-between;
+        gap: 1rem;
+        margin-top: 0.875rem;
+        font-size: 0.875rem;
+        line-height: 1.25rem;
+        color: var(--lp-mute);
+    }
+
+    .lp-tally button {
         position: relative;
         cursor: pointer;
-        font-weight: 700;
+        font-weight: 600;
         color: var(--lp-cream);
     }
 
-    .lp-lagoon-foot button::before {
+    .lp-tally button::before {
         content: '';
         position: absolute;
         inset: -0.75rem;
-    }
-
-    /* --- Under water ------------------------------------------------------------- */
-
-    .lp-under {
-        position: relative;
-        isolation: isolate;
-        background-image: linear-gradient(var(--lp-paper), var(--lp-deep));
-    }
-
-    .lp-stem {
-        position: absolute;
-        inset: 0;
-        z-index: -1;
-        margin-inline: auto;
-        max-width: 100rem;
-        pointer-events: none;
-    }
-
-    .lp-stem::before {
-        content: '';
-        position: absolute;
-        inset-block: 0;
-        left: calc(var(--gutter) + (100% - 2 * var(--gutter)) * 2 / 3 + var(--gap) / 6 - var(--stem) / 2);
-        width: var(--stem);
-        background-color: var(--lp-sunk);
-    }
-
-    @media (width < 64rem) {
-        .lp-stem {
-            display: none;
-        }
-    }
-
-    .lp-bottom {
-        position: relative;
-        isolation: isolate;
-        min-height: max(92svh, 40rem);
-        padding-top: 7rem;
-        background-color: var(--lp-deep);
-    }
-
-    @media (width >= 64rem) {
-        .lp-bottom {
-            padding-top: 11rem;
-        }
-    }
-
-    .lp-bed {
-        --spot: 0.62;
-        --tall: 62cqh;
-        --lift: 0px;
-        --sunk: 0px;
-        /* The sand, as a share of the picture's height. */
-        --sand: calc(var(--wide) * 756 / 1344 * 0.09);
-    }
-
-    .lp-bed > .lp-scene {
-        --fade: 40%;
-    }
-
-    /* The leg again, and its foot. */
-    .lp-foot::before,
-    .lp-foot::after {
-        content: '';
-        position: absolute;
-        bottom: var(--sand);
-        left: calc(var(--leg) - var(--stem) / 2);
-        width: var(--stem);
-        background-color: var(--lp-sunk);
-    }
-
-    .lp-foot::before {
-        top: 0;
-        border-radius: 0 0 0 calc(var(--stem) / 2);
-    }
-
-    .lp-foot::after {
-        width: calc(var(--stem) * 3.6);
-        height: var(--stem);
-        border-radius: calc(var(--stem) / 2);
-    }
-
-    .lp-first {
-        position: absolute;
-        bottom: calc(var(--sand) - 1.75rem);
-        left: calc(var(--leg) + 2.25rem);
-        width: 9.25rem;
-        rotate: -4deg;
-    }
-
-    .lp-bed .lp-shoal {
-        --fish: 2.25rem;
-        bottom: calc(var(--sand) + 11rem);
-        left: calc(var(--leg) - 10rem);
-        z-index: 0;
-    }
-
-    @media (width >= 64rem) {
-        .lp-bed {
-            --tall: 100cqh;
-        }
-
-        .lp-first {
-            left: calc(var(--leg) + 6rem);
-            width: 13rem;
-        }
-
-        .lp-bed .lp-shoal {
-            --fish: 3.25rem;
-            bottom: calc(var(--sand) + 13rem);
-            left: calc(var(--leg) - 16rem);
-        }
-    }
-
-    @media (width < 64rem) {
-        .lp-foot::before {
-            top: 40%;
-            mask-image: linear-gradient(transparent, #000 35%);
-        }
-    }
-
-    /* Behind the panels, and in front of the leg. */
-    .lp-shoal {
-        --fish: 2.75rem;
-        position: absolute;
-        z-index: -1;
-        width: calc(var(--long) * var(--fish) * 1.15);
-        height: calc(3.5 * var(--fish) * 0.62);
-        pointer-events: none;
-    }
-
-    .lp-fish {
-        position: absolute;
-        left: calc(var(--x) * var(--fish) * 1.15);
-        top: calc(var(--y) * var(--fish) * 0.62);
-        width: calc(var(--size) * var(--fish));
-        fill: var(--lp-cream);
-    }
-
-    .lp-fish[data-look='pink'] {
-        fill: var(--lp-pink);
-    }
-
-    .lp-fish[data-look='far'] {
-        fill: #2a6a6d;
     }
 
     /* --- Keyboard ---------------------------------------------------------------- */
@@ -811,7 +520,6 @@ html:has([data-landing]) body {
     }
 
     .lp-key > :first-child {
-        font-family: var(--lp-display), sans-serif;
         font-size: clamp(1.0625rem, 1.9vw, 1.75rem);
         line-height: 1.15;
         font-weight: 800;
@@ -864,7 +572,6 @@ html:has([data-landing]) body {
         display: flex;
         align-items: center;
         gap: 0.5rem;
-        font-family: var(--lp-display), sans-serif;
         font-size: clamp(1.0625rem, 2vw, 1.75rem);
         font-weight: 750;
         letter-spacing: -0.015em;
@@ -914,99 +621,6 @@ html:has([data-landing]) body {
 /* --- Motion ------------------------------------------------------------------ */
 
 @media screen and (prefers-reduced-motion: no-preference) and (scripting: enabled) {
-    [data-flow] :is(.lp-water, .lp-ring, .lp-eye) {
-        animation: lp-swell 9s linear infinite;
-        animation-play-state: paused;
-    }
-
-    [data-flow] .lp-water-back {
-        animation-duration: 16s;
-    }
-
-    [data-flow] .lp-ring {
-        animation: lp-ring 5s ease-out infinite;
-    }
-
-    [data-flow] .lp-eye {
-        animation: lp-blink 6s infinite;
-    }
-
-    [data-flow='on'] :is(.lp-water, .lp-ring, .lp-eye) {
-        animation-play-state: running;
-    }
-
-    @keyframes lp-swell {
-        to {
-            transform: translateX(480px);
-        }
-    }
-
-    @keyframes lp-ring {
-        from {
-            opacity: 0;
-            scale: 0.4;
-        }
-
-        25% {
-            opacity: 0.7;
-        }
-
-        to {
-            opacity: 0;
-            scale: 1.5;
-        }
-    }
-
-    @keyframes lp-blink {
-        0%,
-        96%,
-        100% {
-            scale: 1;
-        }
-
-        98% {
-            scale: 1 0.1;
-        }
-    }
-
-    /* A card says so once when it is touched, and again when it is done. */
-    [data-pop='now'] .lp-state {
-        animation: lp-pop 420ms cubic-bezier(0.3, 1.6, 0.5, 1);
-    }
-
-    [data-pop='done'] .lp-state {
-        animation: lp-pop-done 420ms cubic-bezier(0.3, 1.6, 0.5, 1);
-    }
-
-    @keyframes lp-pop {
-        from {
-            scale: 0.4;
-        }
-    }
-
-    @keyframes lp-pop-done {
-        from {
-            scale: 0.4;
-        }
-    }
-
-    @supports (animation-timeline: view()) {
-        .lp-fish {
-            animation: lp-swim linear both;
-            animation-timeline: view();
-        }
-    }
-
-    @keyframes lp-swim {
-        from {
-            transform: translateX(calc(var(--reach) * -1));
-        }
-
-        to {
-            transform: translateX(var(--reach));
-        }
-    }
-
     [data-reveal='armed'] {
         opacity: 0;
         transform: translateY(1.5rem);
@@ -1061,6 +675,12 @@ html:has([data-landing]) body {
 
     .lp-verdict {
         animation: lp-appear 200ms ease-out var(--at) backwards;
+    }
+
+    @keyframes lp-pop {
+        from {
+            scale: 0.4;
+        }
     }
 
     .lp-tick[data-on] {

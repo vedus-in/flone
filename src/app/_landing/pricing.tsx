@@ -17,14 +17,14 @@ function PlanCard({
   unit,
   detail,
   features,
-  look,
+  look = '',
 }: {
   plan: Plan;
   price: string;
   unit: string;
   detail: string;
   features: string[];
-  look: string;
+  look?: string;
 }) {
   return (
     <article aria-labelledby={`plan-${plan.id}`} className={`lp-panel flex h-full flex-col ${look}`}>
@@ -89,7 +89,6 @@ export function PricingPlans() {
       <div className="grid gap-(--gap) md:grid-cols-2">
         <PlanCard
           plan={BASIC}
-          look="lp-light"
           price="Free"
           unit="for one person"
           detail={`With two or more people, $${BASIC.perPerson} per person a month.`}
@@ -97,7 +96,7 @@ export function PricingPlans() {
         />
         <PlanCard
           plan={TEAM}
-          look="lp-pink"
+          look="lp-light"
           price={`$${TEAM.base}`}
           unit={`a month for ${TEAM.included} people`}
           detail={`Each additional person is $${TEAM.perPerson} a month.`}

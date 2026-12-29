@@ -1,16 +1,12 @@
 import type { ReactNode } from 'react';
-import { Lagoon } from './lagoon';
+import { Flock } from './flock';
 
-/**
- * A lagoon with the logo's bird standing in it on one leg. Everything below the
- * hero is under the water, so the leg goes on down the page (`.lp-stem`) to the
- * bed at the end of it (`Bed`).
- */
+/** Text on open water, and beside it (on a phone, under it) the flock taking off. */
 export function Hero({ children }: { children: ReactNode }) {
   return (
     <section className="lp-hero">
-      <div className="lp-wrap">{children}</div>
-      <Lagoon />
+      <div className="lp-wrap lp-hero-text">{children}</div>
+      <Flock />
     </section>
   );
 }
