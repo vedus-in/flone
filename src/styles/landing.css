@@ -9,10 +9,12 @@
  *      `InView` (`src/app/landing-motion.tsx`) can put an element in its first
  *      frame, and only once it is running and able to play it. The hero is the
  *      one exception: it is on screen from the start, so the server renders its
- *      first frame, the board before the drag, which is a whole picture too.
+ *      first frame, and `scripting` below keeps that from readers whose browser
+ *      would never play it.
  *   2. Only `transform` and `opacity` move, so nothing reflows and nothing on
- *      the page shifts. The one exception is the cycle chart's line, which
- *      draws with `stroke-dashoffset` inside its own fixed box.
+ *      the page shifts. Two exceptions, each inside its own fixed box: the
+ *      cycle chart's line (`stroke-dashoffset`) and the typed prompt
+ *      (`clip-path`).
  *   3. Each scene plays once and ends within five seconds (WCAG 2.2.2).
  *
  *   data-reveal   a block that rises into place as it scrolls in.
@@ -34,10 +36,26 @@ html:has([data-landing]) body {
     background-color: rgb(9 9 10);
 }
 
-/* The two halves of a crossfade. At rest, the second one is showing. */
+/*
+ * Headings use Inter's display cut (its `opsz` axis), loaded by the page alone:
+ * tighter joints and finer terminals at large sizes, and nothing in the app
+ * changes. 590 sits between semibold and medium, where large type stops looking
+ * heavy.
+ */
+.lp-display {
+    font-family: var(--font-landing), var(--font-body);
+    font-optical-sizing: auto;
+    font-weight: 590;
+    letter-spacing: -0.02em;
+    text-wrap: balance;
+}
+
+/* Only ever seen in passing. The first is the losing half of a crossfade. */
 .lp-was,
 .lp-cursor,
-.lp-lifted {
+.lp-lifted,
+.lp-lit,
+.lp-pulse {
     opacity: 0;
 }
 
@@ -58,7 +76,14 @@ html:has([data-landing]) body {
     }
 }
 
-@media screen and (prefers-reduced-motion: no-preference) {
+/* In Review has joined, so Done is one column further away. */
+@media (width >= 87.5rem) {
+    .lp-board {
+        --from-x: calc(-200% - 48px);
+    }
+}
+
+@media screen and (prefers-reduced-motion: no-preference) and (scripting: enabled) {
     html:has([data-landing]) {
         scroll-behavior: smooth;
     }
@@ -75,7 +100,7 @@ html:has([data-landing]) body {
 
     /* Scenes -------------------------------------------------------------- */
 
-    [data-scene] :is(.lp-step, .lp-fig, .lp-travel, .lp-lift, .lp-lifted, .lp-close, .lp-open, .lp-shift, .lp-was, .lp-now, .lp-cursor, .lp-press) {
+    [data-scene] :is(.lp-step, .lp-travel, .lp-lift, .lp-lifted, .lp-close, .lp-open, .lp-shift, .lp-was, .lp-now, .lp-cursor, .lp-press, .lp-lit, .lp-pulse, .lp-type, .lp-fan, .lp-walk) {
         animation-duration: var(--run, 700ms);
         animation-delay: var(--delay, 0ms);
         animation-fill-mode: both;
@@ -108,17 +133,10 @@ html:has([data-landing]) body {
         animation-delay: var(--at, 0ms);
     }
 
-    [data-scene] .lp-fig {
-        animation-name: lp-settle;
-        animation-duration: 900ms;
-        animation-delay: var(--at, 0ms);
-        animation-timing-function: cubic-bezier(0.2, 0.7, 0.2, 1);
-    }
-
     /* The board: a card is picked up, carried to Done, and put down. */
     .lp-board {
-        --run: 3400ms;
-        --delay: 700ms;
+        --run: 2800ms;
+        --delay: 500ms;
     }
 
     [data-scene] .lp-travel {
@@ -147,6 +165,46 @@ html:has([data-landing]) body {
 
     [data-scene] .lp-cursor {
         animation-name: lp-cursor;
+    }
+
+    /* The prompt, one character per step. */
+    [data-scene] .lp-type {
+        display: inline-block;
+        animation-name: lp-type;
+        animation-duration: calc(var(--chars) * 20ms);
+        animation-delay: var(--at, 0ms);
+        animation-timing-function: steps(var(--chars), end);
+    }
+
+    /* The path of an issue: a light runs up each branch, and its stage glows. */
+    [data-scene] .lp-pulse {
+        animation-name: lp-pulse;
+        animation-duration: 900ms;
+        animation-delay: var(--at, 0ms);
+        animation-timing-function: cubic-bezier(0.4, 0, 0.4, 1);
+    }
+
+    [data-scene] .lp-lit {
+        animation-name: lp-lit;
+        animation-duration: 1100ms;
+        animation-delay: var(--at, 0ms);
+        animation-timing-function: ease-out;
+    }
+
+    /* Documents: the sheets behind the first one fan out. */
+    [data-scene] .lp-fan {
+        animation-name: lp-fan;
+        animation-duration: 900ms;
+        animation-delay: 150ms;
+        animation-timing-function: cubic-bezier(0.2, 0.7, 0.2, 1);
+    }
+
+    /* The command menu's highlight, down two rows. */
+    [data-scene] .lp-walk {
+        animation-name: lp-walk;
+        animation-duration: 1500ms;
+        animation-delay: 400ms;
+        animation-timing-function: cubic-bezier(0.3, 0, 0.2, 1);
     }
 
     /* Daily Challenges: the Add button goes down and comes back up. */
@@ -180,13 +238,6 @@ html:has([data-landing]) body {
     from {
         opacity: 0;
         transform: translateY(12px);
-    }
-}
-
-@keyframes lp-settle {
-    from {
-        opacity: 0;
-        transform: translate(var(--dx, 0px), var(--dy, 0px));
     }
 }
 
@@ -306,6 +357,67 @@ html:has([data-landing]) body {
     100% {
         opacity: 0;
         transform: translate(48px, 72px);
+    }
+}
+
+@keyframes lp-type {
+    from {
+        clip-path: inset(0 100% 0 0);
+    }
+    to {
+        clip-path: inset(0);
+    }
+}
+
+/* The light sits in the box's far corner, so moving the box moves it along. */
+@keyframes lp-pulse {
+    0% {
+        opacity: 0;
+        transform: translateX(-100%);
+    }
+    15% {
+        opacity: 1;
+    }
+    60% {
+        opacity: 1;
+        transform: none;
+    }
+    90% {
+        opacity: 1;
+    }
+    100% {
+        opacity: 0;
+        transform: translateY(-100%);
+    }
+}
+
+@keyframes lp-lit {
+    25% {
+        opacity: 1;
+    }
+}
+
+@keyframes lp-fan {
+    from {
+        rotate: var(--from);
+    }
+    to {
+        rotate: 0deg;
+    }
+}
+
+@keyframes lp-walk {
+    0%,
+    15% {
+        transform: translateY(-80px);
+    }
+    40%,
+    60% {
+        transform: translateY(-40px);
+    }
+    85%,
+    100% {
+        transform: none;
     }
 }
 

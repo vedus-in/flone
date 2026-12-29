@@ -27,13 +27,13 @@ function PlanCard({
   return (
     <article
       aria-labelledby={`plan-${plan.id}`}
-      className="flex h-full flex-col rounded-xl bg-primary p-6 ring-1 ring-white/10 sm:p-8"
+      className="flex h-full flex-col px-6 py-8 md:p-8"
     >
       <h3 id={`plan-${plan.id}`} className="text-md font-semibold text-primary">
         {plan.name}
       </h3>
       <p className="mt-5 flex flex-wrap items-baseline gap-x-2">
-        <span className="text-display-md font-semibold text-primary tabular-nums">{price}</span>
+        <span className="lp-display text-display-lg text-primary tabular-nums">{price}</span>
         <span className="text-sm text-tertiary">{unit}</span>
       </p>
       {/* Two lines tall on a tablet, where one plan's wraps and the other's does
@@ -49,7 +49,7 @@ function PlanCard({
         ))}
       </ul>
 
-      <div className="mt-auto pt-6">
+      <InView as="scene" className="mt-auto pt-6">
         <dl className="flex flex-col gap-3 border-t border-white/8 pt-6 text-sm tabular-nums">
           {EXAMPLE_SIZES.map((people, index) => (
             <div key={people} className="grid grid-cols-[5rem_1fr_4rem] items-center gap-3">
@@ -71,15 +71,15 @@ function PlanCard({
             </div>
           ))}
         </dl>
+      </InView>
 
-        <Link
-          href="/register"
-          aria-label={`Join the beta, ${plan.name} plan`}
-          className="mt-8 flex h-10 items-center justify-center rounded-full bg-white text-sm font-medium text-neutral-950 transition-[background-color,scale] hover:bg-neutral-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring active:scale-[0.98]"
-        >
-          Join the beta
-        </Link>
-      </div>
+      <Link
+        href="/register"
+        aria-label={`Join the beta, ${plan.name} plan`}
+        className="mt-8 flex h-10 items-center justify-center rounded-full bg-neutral-200 text-[15px] font-medium text-neutral-950 transition-[background-color,scale] hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring active:scale-[0.98]"
+      >
+        Join the beta
+      </Link>
     </article>
   );
 }
@@ -88,29 +88,26 @@ function PlanCard({
 export function PricingPlans() {
   return (
     <div>
-      <InView as="scene" className="grid gap-4 md:grid-cols-2">
-        <InView>
-          <PlanCard
-            plan={BASIC}
-            price="Free"
-            unit="for one person"
-            detail={`With two or more people, $${BASIC.perPerson} per person a month.`}
-            features={['Boards, issues and cycles', 'Reminders and recurring issues', 'MCP server for your agents']}
-          />
-        </InView>
-        <InView delay={100}>
-          <PlanCard
-            plan={TEAM}
-            price={`$${TEAM.base}`}
-            unit={`a month for ${TEAM.included} people`}
-            detail={`Each additional person is $${TEAM.perPerson} a month.`}
-            features={['Everything in Basic', 'Priority support']}
-          />
-        </InView>
-      </InView>
-      <p className="mt-6 text-sm text-pretty text-tertiary">
-        Flone is in beta, so both plans are free for now. You do not need a card to sign up.
-      </p>
+      <div className="grid divide-y divide-white/8 overflow-hidden border-y border-white/8 md:grid-cols-2 md:divide-x md:divide-y-0 md:rounded-lg md:border-x">
+        <PlanCard
+          plan={BASIC}
+          price="Free"
+          unit="for one person"
+          detail={`With two or more people, $${BASIC.perPerson} per person a month.`}
+          features={['Boards, issues and cycles', 'Reminders and recurring issues', 'MCP server for your agents']}
+        />
+        <PlanCard
+          plan={TEAM}
+          price={`$${TEAM.base}`}
+          unit={`a month for ${TEAM.included} people`}
+          detail={`Each additional person is $${TEAM.perPerson} a month.`}
+          features={['Everything in Basic', 'Priority support']}
+        />
+      </div>
+      <div className="mt-6 grid gap-3 px-6 text-sm text-pretty text-tertiary md:grid-cols-2 md:gap-16 md:px-8">
+        <p>Agents work through a person’s token, so they do not count as extra people.</p>
+        <p>Flone is in beta, so both plans are free for now. You do not need a card to sign up.</p>
+      </div>
     </div>
   );
 }
