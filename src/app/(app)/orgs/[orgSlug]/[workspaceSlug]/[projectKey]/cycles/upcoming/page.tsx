@@ -13,7 +13,7 @@ import { loadWorkspace } from '@/lib/workspace';
 import { RowBoardMenu } from '../../row-board-menu';
 
 /**
- * Everything queued behind the current cycle.
+ * Every cycle that has not started yet.
  *
  * One list per upcoming cycle rather than one combined list: the point of the
  * page is to see how the next few sprints are shaped, and merging them would
@@ -48,7 +48,12 @@ export default async function UpcomingCyclesPage({ params }: { params: Promise<P
     );
   }
 
-  const cycles = (await listCycles(ctx.project.id, state.current + 1)).slice(0, 6);
+  // From the current one, not the one after it: a new project's first cycle can
+  // still be ahead.
+  const now = new Date();
+  const cycles = (await listCycles(ctx.project.id, state.current))
+    .filter((cycle) => cycle.startsAt > now)
+    .slice(0, 6);
   const filters = parseIssueFilters({}, 'all');
 
   const [workspace, sections] = await Promise.all([
@@ -75,17 +80,17 @@ export default async function UpcomingCyclesPage({ params }: { params: Promise<P
         sections.map(({ cycle, loaded }) => (
           <section key={cycle.id} className="flex flex-col pt-2 pb-4">
             <header className="flex h-10 items-center gap-2 px-4.5">
-              <IconCycle className="size-4 text-tertiary" />
+              <IconCycle className="size-4 shrink-0 text-tertiary" />
               <Link
                 href={cyclePath(ctx.org, ctx.project, cycle.number)}
-                className="text-sm font-medium text-primary no-underline hover:underline"
+                className="min-w-0 truncate text-sm font-medium text-primary no-underline hover:underline"
               >
                 {cycle.name ?? `Cycle ${cycle.number}`}
               </Link>
-              <span className="text-xs text-tertiary tabular-nums">
+              <span className="shrink-0 text-xs text-tertiary tabular-nums">
                 {RANGE.format(cycle.startsAt)} – {RANGE.format(cycle.endsAt)}
               </span>
-              <span className="ms-auto text-xs text-tertiary tabular-nums">
+              <span className="ms-auto shrink-0 text-xs text-tertiary tabular-nums">
                 {loaded.total} {loaded.total === 1 ? 'issue' : 'issues'}
               </span>
             </header>
