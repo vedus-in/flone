@@ -249,23 +249,23 @@ html:has([data-landing]) body {
         object-fit: cover;
     }
 
-    /* The hero's picture keeps its width and shows from the top, so the lit card
-       clears the headline. On a short screen it slides up until the person in it
-       stands above what is written at the bottom. `--feet` is how far down the
-       picture that is, `--written` how tall the writing. */
-    .lp-shot-hero {
-        --feet: 42.75vw;
+    /* The hero's pictures keep their width and show from the top, so the lights
+       stand clear of the headline. On a short screen they slide up until the shore
+       is above what is written at the bottom. `--shore` is how far down the picture
+       that is, `--written` how tall the writing. */
+    .lp-shots {
+        --shore: 37vw;
         --written: 14.5rem;
-        top: min(0px, max(100svh, 42rem) - var(--written) - var(--feet));
-        bottom: auto;
-        height: auto;
+        position: absolute;
+        inset-inline: 0;
+        top: min(0px, max(100svh, 42rem) - var(--written) - var(--shore));
         aspect-ratio: 16 / 9;
         mask-image: linear-gradient(#000 70%, transparent);
     }
 
     @media (max-aspect-ratio: 4/5) {
-        .lp-shot-hero {
-            --feet: 123.6vw;
+        .lp-shots {
+            --shore: 96vw;
             --written: 23rem;
             aspect-ratio: 9 / 16;
         }
@@ -382,6 +382,20 @@ html:has([data-landing]) body {
             opacity: 0;
             transform: translateY(-1.25rem);
         }
+    }
+
+    /* The hero's two moves: the light changes while the bar under it fills. */
+    [data-hero] :is(.lp-stage-2, .lp-stage-3) {
+        --at: 700ms;
+        animation: lp-appear 1500ms cubic-bezier(0.45, 0, 0.4, 1) var(--at) backwards;
+    }
+
+    [data-hero] .lp-stage-3 {
+        --at: 2700ms;
+    }
+
+    [data-hero] .lp-bar:is(.lp-stage-2, .lp-stage-3) {
+        animation-name: lp-fill;
     }
 
     /* Bars that fill once, from the left. `--at` and `--for` set the clock. */

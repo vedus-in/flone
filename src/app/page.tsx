@@ -11,9 +11,13 @@ import { Access } from './_landing/access';
 import closing from './_landing/closing.avif';
 import { Connect } from './_landing/connect';
 import { Cycles } from './_landing/cycles';
-import { Film } from './_landing/hero';
-import heroTall from './_landing/hero-tall.avif';
-import heroWide from './_landing/hero-wide.avif';
+import { Hero } from './_landing/hero';
+import tall1 from './_landing/hero-tall-1.avif';
+import tall2 from './_landing/hero-tall-2.avif';
+import tall3 from './_landing/hero-tall-3.avif';
+import wide1 from './_landing/hero-wide-1.avif';
+import wide2 from './_landing/hero-wide-2.avif';
+import wide3 from './_landing/hero-wide-3.avif';
 import { Keyboard } from './_landing/keyboard';
 import { Menu } from './_landing/menu';
 import { InView } from './_landing/motion';
@@ -144,16 +148,6 @@ function TextLink({ href, children }: { href: string; children: ReactNode }) {
   );
 }
 
-/** The film's first frame, cut for a wide screen or a tall one. */
-function Still() {
-  return (
-    <picture>
-      <source media="(max-aspect-ratio: 4/5)" srcSet={heroTall.src} />
-      <img src={heroWide.src} alt="" fetchPriority="high" className="lp-shot lp-shot-hero" />
-    </picture>
-  );
-}
-
 export default async function LandingPage() {
   const session = await readSession().catch(() => null);
   if (session) redirect('/orgs');
@@ -230,10 +224,13 @@ export default async function LandingPage() {
 
       <main>
         <section className="relative isolate flex min-h-[max(100svh,42rem)] flex-col justify-end overflow-hidden">
-          <div className="absolute inset-0 -z-10">
-            <Still />
-          </div>
-          <Film>
+          <Hero
+            shots={[
+              { wide: wide1.src, tall: tall1.src },
+              { wide: wide2.src, tall: tall2.src },
+              { wide: wide3.src, tall: tall3.src },
+            ]}
+          >
             <h1 className="lp-headline max-w-[752px]">People and agents, moving the same cards.</h1>
             <p className="mt-4 lg:mt-5 max-w-[33rem] text-base leading-6 text-pretty text-(--lp-soft)">
               Flone is an open-source kanban tracker for small teams. Your AI agents get the same board you do, with
@@ -247,7 +244,7 @@ export default async function LandingPage() {
                 Host it yourself
               </a>
             </div>
-          </Film>
+          </Hero>
         </section>
 
         {/* Not customers: programs that speak MCP. */}
@@ -409,7 +406,7 @@ export default async function LandingPage() {
 
         <section className="relative isolate mt-28 flex min-h-[max(80svh,36rem)] flex-col justify-end overflow-hidden lg:mt-44 lg:min-h-[max(100svh,42rem)]">
           <div className="absolute inset-0 -z-10">
-            <img src={closing.src} alt="" loading="lazy" decoding="async" className="lp-shot object-[80%_40%]" />
+            <img src={closing.src} alt="" loading="lazy" decoding="async" className="lp-shot object-[77%_50%]" />
             <div className="lp-grain" />
             <div className="absolute inset-x-0 top-0 h-1/3 bg-linear-to-b from-black to-transparent" />
             <div className="lp-scrim h-[70%]" />
