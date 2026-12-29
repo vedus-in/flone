@@ -250,7 +250,7 @@ export default async function LandingPage() {
           </Film>
         </section>
 
-        {/* Not customers: the clients `docs/mcp.md` has instructions for. */}
+        {/* Not customers: programs that speak MCP. */}
         <section aria-label="Works with" className="lp-wrap pt-6 lg:pt-14">
           <ul className="lp-cells lp-mono grid-cols-2 text-white md:grid-cols-3 xl:grid-cols-[1.35fr_repeat(6,1fr)]">
             <li className="flex min-h-16 items-center px-5 text-(--lp-mute) max-xl:col-span-full">Works with any MCP client</li>
