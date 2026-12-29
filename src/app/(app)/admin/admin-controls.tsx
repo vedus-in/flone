@@ -157,7 +157,7 @@ export function UserAdminList({
     <div className="flex flex-col gap-4">
       <ul className="flex flex-col gap-2" aria-label="Accounts on this instance">
         {users.map((user) => (
-          <li key={user.id} className={cx(ROW_CLASS, 'justify-between')}>
+          <li key={user.id} className={cx(ROW_CLASS, 'justify-between sm:flex-nowrap')}>
             <div className="flex min-w-0 items-center gap-3">
               <Assignee name={user.name} size="md" />
               <div className="flex min-w-0 flex-col">
@@ -173,7 +173,7 @@ export function UserAdminList({
               </div>
             </div>
 
-            <form action={formAction} className="max-sm:w-full max-sm:ps-9">
+            <form action={formAction} className="shrink-0 max-sm:w-full max-sm:ps-9">
               <input type="hidden" name="userId" value={user.id} readOnly />
               <input
                 type="hidden"

@@ -388,8 +388,10 @@ function CommentRow({
     <li className="group rounded-lg border border-secondary_alt bg-secondary px-4 py-3">
       <div className="flex min-w-0 flex-col gap-2">
         <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-          <Initials name={comment.authorName} />
-          <span className="text-sm font-medium text-primary">{comment.authorName}</span>
+          <span className="flex min-w-0 items-center gap-2">
+            <Initials name={comment.authorName} />
+            <span className="truncate text-sm font-medium text-primary">{comment.authorName}</span>
+          </span>
           <time
             className="text-xs text-tertiary"
             dateTime={comment.createdAtIso}

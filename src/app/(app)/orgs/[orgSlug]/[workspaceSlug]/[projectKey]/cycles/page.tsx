@@ -94,7 +94,7 @@ export default async function CyclesPage({ params }: { params: Promise<Params> }
         <ul className="flex flex-col">
           {cycles.map((cycle) => {
             // A new project's first cycle can still be ahead.
-            const current = cycle.number === state.current && cycle.startsAt <= new Date();
+            const current = cycle.number === state.current && cycle.startsAt <= now;
             const tally = counts.get(cycle.id) ?? { total: 0, done: 0 };
             const percent = tally.total === 0 ? 0 : Math.round((tally.done / tally.total) * 100);
             return (

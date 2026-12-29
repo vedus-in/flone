@@ -206,8 +206,8 @@ export function ChallengeBoard({ data }: { data: ChallengeBoardData }) {
                 key={column.id}
                 value={column.id}
                 className={cx(
-                  'flex w-full flex-col rounded-lg bg-sunken md:min-w-60 md:flex-1',
-                  clearing && 'border border-dashed border-brand/40',
+                  'flex w-full flex-col rounded-lg border bg-sunken md:min-w-60 md:flex-1',
+                  clearing ? 'border-dashed border-brand/40' : 'border-transparent',
                 )}
               >
                 <header className="flex h-11 shrink-0 items-center gap-2 ps-3.5 pe-2">

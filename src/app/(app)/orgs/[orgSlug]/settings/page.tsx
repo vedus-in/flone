@@ -26,10 +26,9 @@ import {
   RowMenu,
   SettingsRow,
   SettingsSelect,
-  initials,
 } from '@/components/settings-ui';
 import { IconSettings } from '@/components/icons';
-import { Assignee } from '@/components/issue-row';
+import { Assignee, initials } from '@/components/issue-row';
 import { PageBar, PageBody } from '@/components/page-bar';
 import { pendingInvites } from '@/lib/email-token';
 import { ROLE_LABEL } from '@/lib/model';

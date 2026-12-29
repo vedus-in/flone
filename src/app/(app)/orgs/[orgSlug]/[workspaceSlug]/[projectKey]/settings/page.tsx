@@ -20,7 +20,6 @@ import {
   SettingsRow,
   SettingsSelect,
   Switch,
-  initials,
 } from '@/components/settings-ui';
 import { atLeast, loadPage, requireProjectByKey } from '@/lib/authz';
 import { prisma } from '@/lib/db';

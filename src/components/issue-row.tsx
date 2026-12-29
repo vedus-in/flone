@@ -215,7 +215,7 @@ export function Chip({
   );
 }
 
-function initials(name: string): string {
+export function initials(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean);
   if (parts.length === 0) return '?';
   // Array.from, not indexing: a name may begin with an astral character and
