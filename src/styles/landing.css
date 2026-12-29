@@ -1,0 +1,730 @@
+/**
+ * The public landing page (`src/app/page.tsx`), and nothing else.
+ *
+ * The colours are the logo's, and the picture is a real flock of flamingos in
+ * them. The page is the water they stand in: the film has no edges, because its
+ * own colour is `--lp-paper`. Pink is for what moves or can be pressed.
+ *
+ * `.lp-light` turns the names over for the one cream panel. Pink is never small
+ * text on it.
+ *
+ * Motion follows three rules:
+ *
+ *   1. The markup is a FINISHED frame. Only code that is running and able to
+ *      play something puts it in its first frame, so the page is complete
+ *      without JavaScript, with reduced motion and on paper.
+ *   2. Only `transform`, `opacity` and colour move. Nothing reflows.
+ *   3. Everything plays once and ends within five seconds, except the film,
+ *      which has a button that stops it (WCAG 2.2.2).
+ */
+
+/* What sits outside the page's own wrapper: the overscroll and the scrollbar. */
+html:has([data-landing]) {
+    color-scheme: dark;
+    scrollbar-color: rgb(255 227 214 / 0.3) transparent;
+    background-color: #0e3b3e;
+}
+
+html:has([data-landing]) body {
+    background-color: #0e3b3e;
+}
+
+[data-landing] {
+    --lp-pink: #ff6f9a;
+    --lp-wing: #e23b72;
+    --lp-paper: #0e3b3e;
+    --lp-ink: #0b2426;
+    --lp-cream: #ffe3d6;
+
+    --lp-text: var(--lp-cream);
+    --lp-soft: #dccbc1;
+    --lp-mute: #a9b3ad;
+    --lp-card: var(--lp-ink);
+    --lp-chip: #1a3a3c;
+    --lp-good: var(--lp-pink);
+    --lp-now: var(--lp-cream);
+    --lp-line: rgb(255 227 214 / 0.2);
+    --lp-hair: rgb(255 227 214 / 0.1);
+    --lp-wash: rgb(255 227 214 / 0.06);
+    --lp-idle: rgb(255 227 214 / 0.3);
+    --lp-act: var(--lp-pink);
+    --lp-act-text: var(--lp-ink);
+    --lp-act-over: #ff8fb0;
+
+    --gutter: 1.25rem;
+    --gap: 1rem;
+
+    font-family: var(--lp-sans), sans-serif;
+    background-color: var(--lp-paper);
+    color: var(--lp-text);
+}
+
+[data-landing] .lp-light {
+    --lp-text: var(--lp-ink);
+    --lp-soft: #1f4144;
+    --lp-mute: #45605f;
+    --lp-card: var(--lp-cream);
+    --lp-chip: #f8d0c0;
+    --lp-good: var(--lp-wing);
+    --lp-now: var(--lp-ink);
+    --lp-line: rgb(11 36 38 / 0.2);
+    --lp-hair: rgb(11 36 38 / 0.12);
+    --lp-wash: rgb(11 36 38 / 0.05);
+    --lp-idle: rgb(11 36 38 / 0.24);
+    --lp-act: var(--lp-ink);
+    --lp-act-text: var(--lp-cream);
+    --lp-act-over: #1f4144;
+}
+
+[data-landing] ::selection {
+    background-color: var(--lp-pink);
+    color: var(--lp-ink);
+}
+
+@media (width >= 48rem) {
+    [data-landing] {
+        --gutter: 2rem;
+        --gap: 1.5rem;
+    }
+}
+
+@media (width >= 64rem) {
+    [data-landing] {
+        --gutter: 3.5rem;
+    }
+}
+
+/* In a layer, so a utility class on the same element still wins. */
+@layer components {
+    /* --- Type -------------------------------------------------------------------- */
+
+    .lp-headline,
+    .lp-title,
+    .lp-figure {
+        font-family: var(--lp-sans), sans-serif;
+        text-wrap: balance;
+    }
+
+    /* 36px on a phone to 60px at 1440. */
+    .lp-headline {
+        font-size: clamp(2.25rem, 1.75rem + 2.2vw, 4rem);
+        line-height: 1.06;
+        font-weight: 600;
+        letter-spacing: -0.035em;
+    }
+
+    .lp-headline-top {
+        font-size: clamp(2.75rem, 1.6rem + 4.6vw, 6rem);
+        line-height: 1;
+        letter-spacing: -0.045em;
+    }
+
+    /* Two lines, in the two fifths the picture leaves free. */
+    @media (width >= 64rem) {
+        .lp-headline-top {
+            font-size: min(6.1vw, 6rem);
+        }
+    }
+
+    .lp-title {
+        font-size: 1.25rem;
+        line-height: 1.75rem;
+        font-weight: 600;
+        letter-spacing: -0.015em;
+    }
+
+    .lp-figure {
+        font-size: 4rem;
+        line-height: 1;
+        font-weight: 500;
+        letter-spacing: -0.05em;
+        font-variant-numeric: lining-nums tabular-nums;
+    }
+
+    .lp-mono,
+    .lp-mono code {
+        font-family: var(--lp-data), monospace;
+        font-size: 0.8125rem;
+        line-height: 1.25rem;
+        font-variant-numeric: tabular-nums;
+    }
+
+    /* --- Parts ------------------------------------------------------------------- */
+
+    .lp-wrap {
+        margin-inline: auto;
+        width: 100%;
+        max-width: 100rem;
+        padding-inline: var(--gutter);
+    }
+
+    .lp-thirds {
+        display: grid;
+        gap: var(--gap);
+    }
+
+    @media (width >= 64rem) {
+        .lp-thirds {
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+        }
+    }
+
+    .lp-panel {
+        overflow: hidden;
+        border-radius: 1.25rem;
+        background-color: var(--lp-card);
+        color: var(--lp-text);
+    }
+
+    .lp-btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 0.625rem;
+        border-radius: 100px;
+        background-color: var(--lp-act);
+        padding: 0.5rem 1.125rem;
+        font-size: 1rem;
+        line-height: 1.5rem;
+        font-weight: 700;
+        white-space: nowrap;
+        color: var(--lp-act-text);
+        transition: background-color 150ms, color 150ms;
+    }
+
+    .lp-btn:hover {
+        background-color: var(--lp-act-over);
+    }
+
+    .lp-btn-large {
+        padding: 0.75rem 1.125rem;
+    }
+
+    @media (width >= 48rem) {
+        .lp-btn-large {
+            padding: 0.875rem 1.625rem;
+            font-size: 1.125rem;
+        }
+    }
+
+    .lp-btn-quiet {
+        background-color: rgb(11 36 38 / 0.8);
+        color: var(--lp-cream);
+        box-shadow: inset 0 0 0 2px rgb(255 227 214 / 0.45);
+    }
+
+    .lp-btn-quiet:hover {
+        background-color: var(--lp-cream);
+        color: var(--lp-ink);
+    }
+
+    .lp-arrow {
+        width: 0.75rem;
+        height: 0.75rem;
+        flex: none;
+        transition: transform 200ms cubic-bezier(0.2, 0, 0, 1);
+    }
+
+    :is(a, button):hover > .lp-arrow {
+        transform: translate(2px, -2px);
+    }
+
+    [data-landing] :is(a, button, summary, [tabindex='0']):focus-visible {
+        outline: 2px solid var(--lp-text);
+        outline-offset: 3px;
+        border-radius: 4px;
+    }
+
+    [data-landing] .lp-btn:focus-visible {
+        border-radius: 100px;
+    }
+
+    /* A status: six pixels of colour and one word. */
+    .lp-chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        border-radius: 100px;
+        background-color: var(--lp-chip);
+        padding: 4px 10px;
+        font-family: var(--lp-data), monospace;
+        font-size: 0.75rem;
+        line-height: 1rem;
+        white-space: nowrap;
+        text-transform: uppercase;
+        color: var(--lp-soft);
+    }
+
+    .lp-dot {
+        width: 6px;
+        height: 6px;
+        flex: none;
+        border-radius: 100px;
+        background-color: var(--dot, var(--lp-mute));
+    }
+
+    .lp-tick {
+        width: 1.25rem;
+        height: 1.25rem;
+        flex: none;
+        stroke: var(--lp-mute);
+    }
+
+    .lp-tick > circle {
+        fill: var(--lp-chip);
+        stroke: none;
+    }
+
+    .lp-tick[data-on] {
+        stroke: #fff;
+    }
+
+    .lp-tick[data-on] > circle {
+        fill: var(--lp-good);
+    }
+
+    /* The progress bar every measurement on the page is drawn with. */
+    .lp-track {
+        position: relative;
+        display: block;
+        width: 100%;
+        height: 6px;
+    }
+
+    .lp-bar {
+        position: absolute;
+        inset-block: 0;
+        border-radius: 2px;
+        background-color: var(--bar, var(--lp-idle));
+    }
+
+    /* Cells that share their lines: each draws its own right and bottom one, and
+       the grid cuts off the outermost. */
+    .lp-cells {
+        display: grid;
+        overflow: hidden;
+        border-block: 1px solid var(--lp-line);
+    }
+
+    .lp-cells > * {
+        min-width: 0;
+        box-shadow: 1px 0 0 0 var(--lp-line), 0 1px 0 0 var(--lp-line);
+    }
+
+    .lp-scroll {
+        scrollbar-width: thin;
+        scrollbar-color: var(--lp-idle) transparent;
+    }
+
+    /* --- Film -------------------------------------------------------------------- */
+
+    .lp-header {
+        --bar: 4.5rem;
+        position: absolute;
+        inset: 0 0 auto;
+        z-index: 10;
+        height: var(--bar);
+    }
+
+    .lp-hero,
+    .lp-close {
+        position: relative;
+        isolation: isolate;
+        display: flex;
+        flex-direction: column;
+        overflow: clip;
+    }
+
+    .lp-hero {
+        min-height: 100svh;
+        padding-top: 7rem;
+    }
+
+    .lp-close {
+        min-height: min(100svh, 52rem);
+        padding-block: 7rem;
+    }
+
+    /* It melts into the page on every side, so the flock stands in the page itself. */
+    .lp-film {
+        position: relative;
+        z-index: -1;
+        overflow: hidden;
+        flex: 1 1 22rem;
+        min-height: 20rem;
+        margin-top: 0.5rem;
+        mask-image: linear-gradient(transparent, #000 14%, #000 80%, transparent);
+    }
+
+    /* On a small screen it is shown closer, or the birds would be specks. */
+    .lp-film > * {
+        position: absolute;
+        top: -30%;
+        left: -45%;
+        width: 160%;
+        max-width: none;
+        height: 160%;
+        object-fit: cover;
+        object-position: 50% 40%;
+    }
+
+    .lp-film > video {
+        opacity: 0;
+    }
+
+    .lp-film > video[data-ready] {
+        opacity: 1;
+    }
+
+    @media (width >= 48rem) {
+        .lp-header {
+            --bar: 6rem;
+        }
+    }
+
+    @media (width >= 64rem) {
+        .lp-hero-text {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+        }
+
+        .lp-hero-text > * {
+            max-width: 42%;
+        }
+
+        .lp-close {
+            justify-content: center;
+        }
+
+        .lp-film {
+            position: absolute;
+            /* Clear of the text, also where the page stops growing and the screen does not. */
+            inset: 0 0 0 max(38%, 50% - 11rem);
+            min-height: 0;
+            margin: 0;
+            mask-image: linear-gradient(to right, transparent 2%, #000 20%), linear-gradient(transparent 4rem, #000 11rem, #000 calc(100% - 15rem), transparent calc(100% - 9.5rem));
+            mask-composite: intersect;
+        }
+
+        .lp-film > * {
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            object-position: 0 40%;
+        }
+    }
+
+    /* The board under the flock: what stands, what flies, what is gone. */
+    .lp-tally {
+        padding-block: 1rem 1.5rem;
+    }
+
+    .lp-tally > dl {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: var(--gap);
+    }
+
+    .lp-tally dt {
+        font-size: 1rem;
+        line-height: 1.5rem;
+        color: var(--lp-soft);
+    }
+
+    .lp-tally dd {
+        font-size: clamp(1.75rem, 1.4rem + 1.4vw, 2.75rem);
+        line-height: 1.1;
+        font-weight: 500;
+        letter-spacing: -0.04em;
+        font-variant-numeric: tabular-nums;
+    }
+
+    .lp-tally [data-state='Done'] dd {
+        color: var(--lp-pink);
+    }
+
+    .lp-tally-bar {
+        position: relative;
+        overflow: hidden;
+        height: 6px;
+        margin-top: 0.875rem;
+        border-radius: 2px;
+        background-color: var(--lp-pink);
+    }
+
+    .lp-tally-bar > span {
+        position: absolute;
+        inset: 0;
+        transform-origin: left;
+        background-color: var(--lp-cream);
+    }
+
+    .lp-tally-bar > :last-child {
+        background-color: #4d6b6b;
+    }
+
+    .lp-tally > p {
+        display: flex;
+        justify-content: space-between;
+        gap: 1rem;
+        margin-top: 0.875rem;
+        font-size: 0.875rem;
+        line-height: 1.25rem;
+        color: var(--lp-mute);
+    }
+
+    .lp-tally button {
+        position: relative;
+        cursor: pointer;
+        font-weight: 600;
+        color: var(--lp-cream);
+    }
+
+    .lp-tally button::before {
+        content: '';
+        position: absolute;
+        inset: -0.75rem;
+    }
+
+    /* --- Keyboard ---------------------------------------------------------------- */
+
+    .lp-keys {
+        display: grid;
+        grid-template-columns: repeat(var(--columns, 40), minmax(0, 1fr));
+        gap: clamp(3px, 0.5vw, 8px);
+        border-radius: 1.25rem;
+        background-color: var(--lp-ink);
+        padding: clamp(0.625rem, 1.5vw, 1.5rem);
+        touch-action: manipulation;
+        user-select: none;
+    }
+
+    .lp-key {
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        min-width: 0;
+        height: clamp(3rem, 6.6vw, 6.25rem);
+        border-radius: clamp(6px, 0.75vw, 12px);
+        background-color: #163a3d;
+        padding: clamp(5px, 0.6vw, 10px) clamp(5px, 0.8vw, 13px);
+        color: #6f8b8b;
+        transition: background-color 120ms, color 120ms, transform 120ms;
+    }
+
+    .lp-key > span {
+        overflow: hidden;
+        white-space: nowrap;
+    }
+
+    .lp-key > :first-child {
+        font-size: clamp(1.0625rem, 1.9vw, 1.75rem);
+        line-height: 1.15;
+        font-weight: 800;
+    }
+
+    .lp-key > :last-child {
+        font-size: clamp(0.75rem, 0.95vw, 0.9375rem);
+        line-height: 1.25rem;
+        font-weight: 600;
+    }
+
+    @media (width < 80rem) {
+        .lp-key {
+            justify-content: center;
+            align-items: center;
+        }
+
+        .lp-key > :last-child {
+            display: none;
+        }
+    }
+
+    .lp-key[data-on] {
+        background-color: var(--lp-cream);
+        color: var(--lp-ink);
+        cursor: pointer;
+    }
+
+    .lp-key[data-on]:hover {
+        background-color: #fff1ea;
+    }
+
+    .lp-key[data-down] {
+        background-color: var(--lp-pink) !important;
+        color: var(--lp-ink);
+        transform: translateY(2px);
+    }
+
+    .lp-space {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        border-radius: clamp(6px, 0.75vw, 12px);
+        background-color: var(--lp-paper);
+        font-size: clamp(1rem, 1.5vw, 1.25rem);
+        color: var(--lp-soft);
+    }
+
+    .lp-reading {
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+        font-size: clamp(1.0625rem, 2vw, 1.75rem);
+        font-weight: 750;
+        letter-spacing: -0.015em;
+        color: var(--lp-cream);
+    }
+
+    .lp-reading > kbd {
+        min-width: 1.75em;
+        border-radius: 0.3em;
+        background-color: var(--lp-pink);
+        padding: 0.1em 0.4em;
+        font: inherit;
+        line-height: 1.35;
+        text-align: center;
+        color: var(--lp-ink);
+    }
+
+    .lp-reading > kbd:last-of-type {
+        margin-right: 0.35rem;
+    }
+
+    /* Every shortcut in words: for a screen reader, and for a page without scripts,
+       where the keys cannot answer. */
+    .lp-spoken {
+        columns: 15rem;
+        margin-top: 1.5rem;
+        font-size: 1rem;
+        line-height: 1.75rem;
+        color: var(--lp-soft);
+    }
+
+    @media (scripting: enabled) {
+        .lp-spoken {
+            position: absolute;
+            overflow: hidden;
+            width: 1px;
+            height: 1px;
+            margin: -1px;
+            clip-path: inset(50%);
+            white-space: nowrap;
+        }
+    }
+
+    /* --- Menu -------------------------------------------------------------------- */
+
+    .lp-menu {
+        position: fixed;
+        inset: 0;
+        width: 100%;
+        max-width: none;
+        height: 100dvh;
+        max-height: none;
+        margin: 0;
+        border: 0;
+        background-color: var(--lp-paper);
+        color: var(--lp-text);
+        overscroll-behavior: contain;
+    }
+
+    .lp-menu:not([open]) {
+        display: none;
+    }
+
+    html:has(.lp-menu[open]) {
+        overflow: hidden;
+    }
+}
+
+/* --- Motion ------------------------------------------------------------------ */
+
+@media screen and (prefers-reduced-motion: no-preference) and (scripting: enabled) {
+    [data-reveal='armed'] {
+        opacity: 0;
+        transform: translateY(1.5rem);
+    }
+
+    [data-reveal='play'] {
+        animation: lp-rise 800ms cubic-bezier(0.16, 1, 0.3, 1) var(--delay, 0ms) backwards;
+    }
+
+    @keyframes lp-rise {
+        from {
+            opacity: 0;
+            transform: translateY(1.5rem);
+        }
+    }
+
+    /* Bars that fill once, from the left. `--at` and `--for` set the clock. */
+    [data-scene='armed'] :is(.lp-fill, .lp-call) {
+        transform: scaleX(0);
+    }
+
+    [data-scene='play'] .lp-fill {
+        transform-origin: left;
+        animation: lp-fill var(--for, 700ms) cubic-bezier(0.2, 0, 0, 1) var(--at, 0ms) backwards;
+    }
+
+    @keyframes lp-fill {
+        from {
+            transform: scaleX(0);
+        }
+    }
+
+    /* A session replays at a tenth of the speed it was recorded at. */
+    [data-scene='armed'] .lp-row {
+        opacity: 0.35;
+    }
+
+    [data-scene='play'] .lp-call {
+        transform-origin: left;
+        animation: lp-fill var(--for) linear var(--at) backwards;
+    }
+
+    [data-scene='play'] .lp-row {
+        animation: lp-wake 200ms ease-out var(--at) backwards;
+    }
+
+    @keyframes lp-wake {
+        from {
+            opacity: 0.35;
+        }
+    }
+
+    .lp-verdict {
+        animation: lp-appear 200ms ease-out var(--at) backwards;
+    }
+
+    @keyframes lp-pop {
+        from {
+            scale: 0.4;
+        }
+    }
+
+    .lp-tick[data-on] {
+        animation: lp-pop 360ms cubic-bezier(0.3, 1.6, 0.5, 1) var(--delay) backwards;
+    }
+
+    .lp-key[data-on] > :last-child,
+    .lp-reading {
+        animation: lp-appear 180ms ease-out;
+    }
+
+    .lp-menu[open] {
+        animation: lp-appear 200ms ease-out;
+    }
+
+    .lp-menu[open] li {
+        animation: lp-rise 500ms cubic-bezier(0.16, 1, 0.3, 1) calc(var(--i) * 40ms) backwards;
+    }
+
+    @keyframes lp-appear {
+        from {
+            opacity: 0;
+        }
+    }
+}
