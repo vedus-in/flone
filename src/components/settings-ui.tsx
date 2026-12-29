@@ -75,7 +75,7 @@ export function ColorSwatches({
   className?: string;
 }) {
   return (
-    <fieldset className={cx('flex shrink-0 items-center', className)}>
+    <fieldset className={cx('flex min-w-0 shrink-0 items-center', className)}>
       <legend className="visually-hidden">{label}</legend>
       {COLOR_TOKENS.map((token) => (
         <label

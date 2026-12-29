@@ -469,7 +469,7 @@ export default async function ProjectSettingsPage({ params }: { params: Promise<
                             maxLength={40}
                             defaultValue={state.name}
                             aria-label="State name"
-                            className={cx(ROW_INPUT_CLASS, 'w-40 flex-1')}
+                            className={cx(ROW_INPUT_CLASS, 'w-40 min-w-16 flex-1')}
                           />
                           <SettingsSelect
                             name="type"
