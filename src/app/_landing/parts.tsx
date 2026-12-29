@@ -1,30 +1,20 @@
 import type { ReactNode } from 'react';
 
-/** Flone's own mark, the three bars of `icon.svg`. */
-export function Mark({ className }: { className?: string }) {
-  return (
-    <svg viewBox="3 5 26 22" aria-hidden="true" fill="currentColor" className={className}>
-      <rect x="3" y="5" width="6" height="22" rx="2" />
-      <rect x="13" y="5" width="6" height="16" rx="2" />
-      <rect x="23" y="5" width="6" height="11" rx="2" />
-    </svg>
-  );
-}
-
 export function Arrow() {
   return (
-    <svg viewBox="0 0 12 12" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.5" className="lp-arrow">
-      <path d="M1.5 10.5l9-9M3 1.5h7.5V9" />
+    <svg viewBox="0 0 12 12" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" className="lp-arrow">
+      <path d="M2 10l8-8M3.5 2H10v6.5" />
     </svg>
   );
 }
 
+/** `good` is done and `now` is moving; the other two are neither. */
 export type Status = 'good' | 'now' | 'plain' | 'mute';
 
 const DOT: Record<Status, string> = {
   good: 'var(--lp-good)',
   now: 'var(--lp-now)',
-  plain: 'var(--lp-plain)',
+  plain: 'var(--lp-soft)',
   mute: 'var(--lp-mute)',
 };
 

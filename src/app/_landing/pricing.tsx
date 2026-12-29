@@ -17,20 +17,22 @@ function PlanCard({
   unit,
   detail,
   features,
+  look,
 }: {
   plan: Plan;
   price: string;
   unit: string;
   detail: string;
   features: string[];
+  look: string;
 }) {
   return (
-    <article aria-labelledby={`plan-${plan.id}`} className="flex h-full flex-col">
+    <article aria-labelledby={`plan-${plan.id}`} className={`lp-panel flex h-full flex-col ${look}`}>
       <div className="p-5 lg:p-6">
         <h3 id={`plan-${plan.id}`} className="lp-title">
           {plan.name}
         </h3>
-        <p className="mt-6 flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
+        <p className="mt-6 flex flex-wrap items-baseline gap-x-3 gap-y-2">
           <span className="lp-figure">{price}</span>
           <span className="lp-mono text-(--lp-mute)">{unit}</span>
         </p>
@@ -50,7 +52,7 @@ function PlanCard({
           {EXAMPLE_SIZES.map((people, index) => (
             <div
               key={people}
-              className="grid h-13 grid-cols-[5.5rem_minmax(0,1fr)_4.5rem] items-center gap-4 border-b border-white/6 px-5 lg:px-6"
+              className="grid h-13 grid-cols-[5.5rem_minmax(0,1fr)_4.5rem] items-center gap-4 border-b border-(--lp-hair) px-5 lg:px-6"
             >
               <dt className="text-(--lp-mute)">{people} people</dt>
               <dd className="col-start-3 row-start-1 text-right">${monthlyPrice(plan, people)}/mo</dd>
@@ -61,6 +63,7 @@ function PlanCard({
                     {
                       width: `${(monthlyPrice(plan, people) / HIGHEST) * 100}%`,
                       '--at': `${200 + index * 120}ms`,
+                      '--bar': 'var(--lp-text)',
                     } as CSSProperties
                   }
                 />
@@ -83,9 +86,10 @@ function PlanCard({
 export function PricingPlans() {
   return (
     <InView>
-      <div className="lp-cells bg-(--lp-card) md:grid-cols-2">
+      <div className="grid gap-(--gap) md:grid-cols-2">
         <PlanCard
           plan={BASIC}
+          look="lp-light"
           price="Free"
           unit="for one person"
           detail={`With two or more people, $${BASIC.perPerson} per person a month.`}
@@ -93,15 +97,16 @@ export function PricingPlans() {
         />
         <PlanCard
           plan={TEAM}
+          look="lp-pink"
           price={`$${TEAM.base}`}
           unit={`a month for ${TEAM.included} people`}
           detail={`Each additional person is $${TEAM.perPerson} a month.`}
           features={['Everything in Basic', 'Priority support']}
         />
       </div>
-      <div className="mt-5 grid gap-x-12 gap-y-3 text-base leading-6 text-pretty text-(--lp-mute) md:grid-cols-2 md:gap-x-0 md:*:px-5 lg:*:px-6">
-        <p>Agents work through a person’s token, so they do not count as extra people.</p>
-        <p>Flone is in beta, so both plans are free for now. You do not need a card to sign up.</p>
+      <div className="lp-thirds mt-6 gap-y-3! text-base leading-6 text-pretty text-(--lp-soft)">
+        <p className="lg:col-span-2 lg:pr-10">Agents work through a person’s token, so they do not count as extra people.</p>
+        <p className="lg:pl-5">Flone is in beta, so both plans are free for now. You do not need a card to sign up.</p>
       </div>
     </InView>
   );

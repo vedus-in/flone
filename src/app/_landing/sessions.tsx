@@ -57,13 +57,13 @@ function Calls({ session }: { session: Session }) {
         <div
           key={index}
           role="row"
-          className={`lp-row group grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-6 gap-y-2.5 px-5 py-3 not-last:border-b not-last:border-white/6 hover:bg-white/3 md:h-13 md:py-0 ${columns}`}
+          className={`lp-row group grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-6 gap-y-2.5 px-5 py-3 not-last:border-b not-last:border-(--lp-hair) hover:bg-(--lp-wash) md:h-13 md:py-0 ${columns}`}
           style={{ '--at': `${span.start * SLOWER}ms` } as CSSProperties}
         >
           <span role="cell" className="flex min-w-0 items-center gap-3">
             <Dot status={span.refused ? 'plain' : 'good'} />
             <span className="min-w-0 truncate">
-              <span className="text-white">{span.tool}</span> <span className="text-(--lp-mute)">{span.seen}</span>
+              <span className="text-(--lp-text)">{span.tool}</span> <span className="text-(--lp-mute)">{span.seen}</span>
             </span>
           </span>
           <span
@@ -75,7 +75,7 @@ function Calls({ session }: { session: Session }) {
               <span
                 key={tick}
                 aria-hidden="true"
-                className="absolute inset-y-0 w-px bg-white/6 max-md:hidden"
+                className="absolute inset-y-0 w-px bg-(--lp-hair) max-md:hidden"
                 style={{ left: at(tick) }}
               />
             ))}
@@ -88,7 +88,7 @@ function Calls({ session }: { session: Session }) {
                     width: at(span.ms),
                     '--at': `${span.start * SLOWER}ms`,
                     '--for': `${span.ms * SLOWER}ms`,
-                    '--bar': span.refused ? 'var(--lp-plain)' : reads(span.tool) ? undefined : 'var(--lp-now)',
+                    '--bar': span.refused ? 'var(--lp-mute)' : reads(span.tool) ? undefined : 'var(--lp-good)',
                   } as CSSProperties
                 }
               />
@@ -139,14 +139,21 @@ export function Sessions({ sessions }: { sessions: Session[] }) {
   };
 
   return (
-    <div className="lp-card lp-glow" style={{ '--glow': refused ? 'var(--lp-plain)' : undefined } as CSSProperties}>
+    <div className="lp-panel">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-3 border-b border-(--lp-line) px-5 py-4">
         <p className="lp-title min-w-0 grow basis-80 max-md:min-h-14">{session.ask}</p>
         <div className="flex flex-wrap gap-2">
           <Chip>session {String(selected + 1).padStart(2, '0')}</Chip>
           <Chip>{session.spans.length} calls</Chip>
           <Chip>{milliseconds(session.ms)} ms</Chip>
-          <Chip status={refused ? 'plain' : 'good'}>{refused ? '1 refused' : 'pass'}</Chip>
+          {/* A replay says how it went once its last call is in. */}
+          <span
+            key={selected}
+            className={touched ? 'lp-verdict' : undefined}
+            style={{ '--at': `${session.ms * SLOWER}ms` } as CSSProperties}
+          >
+            <Chip status={refused ? 'plain' : 'good'}>{refused ? '1 refused' : 'pass'}</Chip>
+          </span>
         </div>
       </div>
 
@@ -170,8 +177,8 @@ export function Sessions({ sessions }: { sessions: Session[] }) {
               aria-controls={`${id}-panel`}
               tabIndex={index === selected ? 0 : -1}
               onClick={() => select(index)}
-              className={`lp-mono relative flex shrink-0 cursor-pointer items-start gap-3 px-5 py-3.5 text-left transition-colors focus-visible:-outline-offset-2! max-lg:w-60 max-lg:snap-start max-lg:border-r max-lg:border-(--lp-line) lg:grow lg:border-b lg:border-white/6 lg:last:border-b-0 ${
-                index === selected ? 'bg-white/6 text-white' : 'text-(--lp-mute) hover:text-white'
+              className={`lp-mono relative flex shrink-0 cursor-pointer items-start gap-3 px-5 py-3.5 text-left transition-colors focus-visible:-outline-offset-2! max-lg:w-60 max-lg:snap-start max-lg:border-r max-lg:border-(--lp-line) lg:grow lg:border-b lg:border-(--lp-hair) lg:last:border-b-0 ${
+                index === selected ? 'bg-(--lp-wash) text-(--lp-text)' : 'text-(--lp-mute) hover:text-(--lp-text)'
               }`}
             >
               <span className="flex h-5 items-center">
@@ -204,13 +211,13 @@ export function Sessions({ sessions }: { sessions: Session[] }) {
       <p className="lp-mono border-t border-(--lp-line) px-5 py-4 text-pretty text-(--lp-mute) max-md:min-h-33" aria-live="polite">
         {refused ? (
           <>
-            <span className="text-white">{refused.tool}</span> came back with “{refused.refused}” This token belongs to a{' '}
+            <span className="text-(--lp-text)">{refused.tool}</span> came back with “{refused.refused}” This token belongs to a{' '}
             {session.role.toLowerCase()}, and deleting a board takes an admin.
           </>
         ) : (
           <span className="flex flex-wrap gap-x-6 gap-y-2">
             <span className="flex items-center gap-2.5">
-              <span className="h-1.5 w-5 rounded-[2px] bg-(--lp-now)" /> changes the board
+              <span className="h-1.5 w-5 rounded-[2px] bg-(--lp-good)" /> changes the board
             </span>
             <span className="flex items-center gap-2.5">
               <span className="h-1.5 w-5 rounded-[2px] bg-(--lp-idle)" /> only reads it

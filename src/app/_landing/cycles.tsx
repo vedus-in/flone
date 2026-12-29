@@ -1,6 +1,5 @@
 import type { CSSProperties } from 'react';
 import { InView } from './motion';
-import { Dot, type Status } from './parts';
 
 /* An example, not anyone's numbers. A cycle that has ended holds only what was
    finished in it, because `rollForward` in `src/lib/cycles.ts` moves the rest
@@ -14,19 +13,19 @@ const CYCLES: Array<{ name: string; when: string; counts: [done: number, active:
 ];
 const MOST = Math.max(...CYCLES.map(({ counts }) => counts[0] + counts[1] + counts[2]));
 
-const PARTS: Array<{ label: string; status: Status; bar: string }> = [
-  { label: 'Done', status: 'good', bar: 'var(--lp-good)' },
-  { label: 'In progress', status: 'now', bar: 'var(--lp-now)' },
-  { label: 'To do', status: 'mute', bar: 'var(--lp-idle)' },
+const PARTS: Array<{ label: string; bar: string }> = [
+  { label: 'Done', bar: 'var(--lp-good)' },
+  { label: 'In progress', bar: 'var(--lp-now)' },
+  { label: 'To do', bar: 'var(--lp-idle)' },
 ];
 
 export function Cycles() {
   return (
     <div className="flex h-full flex-col">
       <ul className="lp-mono flex h-11 shrink-0 items-center gap-5 border-b border-(--lp-line) px-5 text-(--lp-mute)">
-        {PARTS.map(({ label, status }) => (
+        {PARTS.map(({ label, bar }) => (
           <li key={label} className="flex items-center gap-2 whitespace-nowrap">
-            <Dot status={status} />
+            <span aria-hidden="true" className="lp-dot" style={{ backgroundColor: bar }} />
             {label}
           </li>
         ))}
@@ -34,10 +33,10 @@ export function Cycles() {
       <InView as="scene" className="flex grow flex-col">
         <ul className="lp-mono flex grow flex-col">
           {CYCLES.map(({ name, when, counts }, row) => (
-            <li key={name} className="flex min-h-15 grow flex-col justify-center gap-2.5 px-5 not-last:border-b not-last:border-white/6">
+            <li key={name} className="flex min-h-15 grow flex-col justify-center gap-2.5 px-5 not-last:border-b not-last:border-(--lp-hair)">
               <span className="flex justify-between gap-4">
-                <span className={when === 'Now' ? 'text-white' : 'text-(--lp-mute)'}>{name}</span>
-                <span className={when === 'Now' ? 'text-(--lp-now)' : 'text-(--lp-mute)'}>{when}</span>
+                <span className={when === 'Now' ? 'font-medium' : 'text-(--lp-mute)'}>{name}</span>
+                <span className={when === 'Now' ? 'font-medium' : 'text-(--lp-mute)'}>{when}</span>
               </span>
               <span
                 className="lp-fill flex h-1.5 gap-0.5"

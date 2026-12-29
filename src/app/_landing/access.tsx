@@ -1,7 +1,6 @@
 'use client';
 
-import { useState } from 'react';
-import { Chip } from './parts';
+import { useState, type CSSProperties } from 'react';
 
 const ROLES = ['Member', 'Admin', 'Owner'] as const;
 
@@ -27,8 +26,8 @@ export function Access() {
         {ROLES.map((name, index) => (
           <label
             key={name}
-            className={`lp-mono relative grid h-11 cursor-pointer place-items-center transition-colors not-last:border-r not-last:border-(--lp-line) has-focus-visible:outline-2 has-focus-visible:-outline-offset-2 has-focus-visible:outline-(--lp-now) ${
-              index === role ? 'bg-white text-(--lp-ink)' : 'text-(--lp-mute) hover:text-white'
+            className={`lp-mono relative grid h-11 cursor-pointer place-items-center transition-colors not-last:border-r not-last:border-(--lp-line) has-focus-visible:outline-2 has-focus-visible:-outline-offset-4 has-focus-visible:outline-(--lp-mute) ${
+              index === role ? 'bg-(--lp-text) text-(--lp-card)' : 'text-(--lp-mute) hover:text-(--lp-text)'
             }`}
           >
             <input
@@ -44,10 +43,24 @@ export function Access() {
         ))}
       </div>
       <ul className="lp-mono flex grow flex-col">
-        {CHECKS.map(([tool, least]) => (
-          <li key={tool} className="flex min-h-11 grow items-center justify-between gap-4 px-5 not-last:border-b not-last:border-white/6">
-            <span className={`truncate transition-colors ${role >= least ? 'text-white' : 'text-(--lp-mute)'}`}>{tool}</span>
-            <Chip status={role >= least ? 'good' : 'plain'}>{role >= least ? 'pass' : 'refused'}</Chip>
+        {CHECKS.map(([tool, least], index) => (
+          <li key={tool} className="flex min-h-12 grow items-center gap-2.5 px-5 xl:gap-4 not-last:border-b not-last:border-(--lp-hair)">
+            <span className={`grow truncate transition-colors ${role >= least ? '' : 'text-(--lp-mute)'}`}>{tool}</span>
+            <span className="text-(--lp-mute)">{role >= least ? 'pass' : 'refused'}</span>
+            <svg
+              viewBox="0 0 20 20"
+              aria-hidden="true"
+              fill="none"
+              strokeWidth="2.25"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              data-on={role >= least ? '' : undefined}
+              className="lp-tick"
+              style={{ '--delay': `${index * 45}ms` } as CSSProperties}
+            >
+              <circle cx="10" cy="10" r="10" />
+              <path d={role >= least ? 'M5.8 10.4l2.9 2.9 5.5-6' : 'M6.5 10h7'} />
+            </svg>
           </li>
         ))}
       </ul>

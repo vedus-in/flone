@@ -59,7 +59,8 @@ const MENU: Reading = { keys: ['⌘', 'K'], label: 'Open command menu' };
 const HELP: Reading = { keys: ['?'], label: 'Keyboard shortcuts' };
 
 /**
- * The app's shortcuts on a keyboard that works. The space bar is its screen.
+ * The app's shortcuts on a keyboard that works. The space bar says what the last
+ * key does.
  *
  * It listens only while it is on screen, and never takes a key away from the
  * browser. The first time it scrolls into view it shows one shortcut by itself.
@@ -158,7 +159,7 @@ export function Keyboard() {
   };
 
   const face = ({ id, face: letter, wide, narrow }: Cap) => {
-    const legend = go ? GO[id]?.[0] : (PRESS[id]?.[0] ?? (id === 'shift' ? 'All keys' : undefined));
+    const legend = go && id !== 'g' ? GO[id]?.[0] : (PRESS[id]?.[0] ?? (id === 'shift' ? 'All keys' : undefined));
     return (
       <span
         key={id}
@@ -169,8 +170,8 @@ export function Keyboard() {
         className={`lp-key ${narrow ? 'max-md:col-span-(--narrow)' : 'max-md:hidden'} md:col-span-(--wide)`}
         style={{ '--wide': wide, '--narrow': narrow } as CSSProperties}
       >
-        <span className="lp-mono md:text-base">{letter}</span>
-        <span className="truncate text-xs leading-4 max-xl:hidden">{legend}</span>
+        <span>{letter}</span>
+        <span key={legend ?? ''}>{legend}</span>
       </span>
     );
   };
@@ -190,25 +191,20 @@ export function Keyboard() {
           data-down={down.includes('cmd') ? '' : undefined}
           className="lp-key col-span-6 md:col-span-9"
         >
-          <span className="lp-mono md:text-base">⌘</span>
-          <span className="truncate text-xs leading-4 max-xl:hidden">with K, menu</span>
+          <span>⌘</span>
+          <span>with K, menu</span>
         </span>
-        <span className="lp-key lp-glow col-span-34 flex-row! items-center gap-4 px-4! md:col-span-39 md:px-6!" data-on="" style={{ cursor: 'default', backgroundColor: 'var(--lp-card)' }}>
-          <span className="lp-title min-w-0 truncate max-md:text-base md:text-[2rem] md:leading-10 md:tracking-[-0.04em]">
-            {reading?.label ?? (
-              <>
-                <span className="pointer-coarse:hidden">Press a key</span>
-                <span className="pointer-fine:hidden">Tap a key</span>
-              </>
-            )}
-          </span>
-          <span className="lp-mono flex shrink-0 gap-1.5 text-(--lp-mute) md:text-base">
-            {reading?.keys.map((key, index) => (
-              <span key={index} className="grid h-7 min-w-7 place-items-center bg-(--lp-chip) px-2 text-white md:h-9 md:min-w-9">
-                {key}
-              </span>
-            ))}
-          </span>
+        <span className="lp-space col-span-34 md:col-span-39">
+          {reading ? (
+            <span key={reading.label} className="lp-reading">
+              {reading.keys.map((key) => (
+                <kbd key={key}>{key}</kbd>
+              ))}
+              {reading.label}
+            </span>
+          ) : (
+            'Press any light key'
+          )}
         </span>
       </div>
       <ul className="sr-only">
