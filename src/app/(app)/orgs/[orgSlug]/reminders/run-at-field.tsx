@@ -334,6 +334,7 @@ export function RunAtField({
   initial?: string;
 }) {
   const labelId = useId();
+  const [openedOn] = useState(initial);
   const [value, setValue] = useState<CalendarDateTime | null>(null);
   const [calendarOpen, setCalendarOpen] = useState(false);
   const hourRef = useRef<HTMLInputElement>(null);
@@ -345,8 +346,8 @@ export function RunAtField({
    * different date from the browser it is hydrating into.
    */
   useEffect(() => {
-    setValue((current) => current ?? startingValue(initial));
-  }, [initial]);
+    setValue((current) => current ?? startingValue(openedOn));
+  }, [openedOn]);
 
   /** Before the effect lands there is no value; show the default's time, not 00:00. */
   const shown = value ?? defaultValue();
@@ -497,11 +498,11 @@ export function RunAtField({
       {/*
        * What the Server Action actually reads.
        *
-       * Written to `defaultValue` (the ATTRIBUTE) rather than `value`, for the
-       * same reason as `TzOffsetField`: React 19 resets the form once the action
-       * settles, and a reset restores each control to its attribute. An inline
-       * ref callback re-runs on every render, so the attribute tracks the state
-       * above and survives that reset -- a rejected submit keeps the time.
+       * Written to `defaultValue` (the ATTRIBUTE) rather than `value`: React 19
+       * resets the form once the action settles, and a reset restores each
+       * control to its attribute. An inline ref callback re-runs on every render,
+       * so the attribute tracks the state above and survives that reset -- a
+       * rejected submit keeps the time.
        */}
       <input
         type="hidden"
@@ -511,6 +512,24 @@ export function RunAtField({
           if (node) node.defaultValue = serialize(value);
         }}
       />
+      {/*
+       * `runAt` is a wall clock with no zone, so the browser's UTC offset goes
+       * with it. The offset ON THAT DATE, not today's: across a clock change the
+       * two differ, and 09:00 would be stored as 10:00. Rendered as 0, which the
+       * schema also falls back to.
+       */}
+      <input
+        type="hidden"
+        name="tzOffsetMinutes"
+        defaultValue="0"
+        ref={(node) => {
+          if (node && value) {
+            node.defaultValue = String(value.toDate(getLocalTimeZone()).getTimezoneOffset());
+          }
+        }}
+      />
+      {/* What the field opened on, so the action can tell an untouched one. */}
+      {openedOn ? <input type="hidden" name="openedOn" value={openedOn} /> : null}
     </div>
   );
 }

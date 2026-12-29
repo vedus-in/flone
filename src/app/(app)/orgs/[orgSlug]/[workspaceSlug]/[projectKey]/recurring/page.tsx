@@ -31,7 +31,6 @@ import {
 } from '@/lib/reminder-math';
 import { ActionForm } from '../../../../../action-form';
 import { RunAtField } from '../../../reminders/run-at-field';
-import { TzOffsetField } from '../../../reminders/tz-offset-field';
 import {
   createRecurringTicket,
   deleteRecurringTicket,
@@ -440,7 +439,6 @@ export default async function RecurringPage({ params }: { params: Promise<Params
           aria-label="New recurring issue"
         >
           {scope}
-          <TzOffsetField />
 
           <Field
             htmlFor="new-recurring-title"
@@ -586,7 +584,6 @@ export default async function RecurringPage({ params }: { params: Promise<Params
               {scope}
               <input type="hidden" name="part" value="SCHEDULE" />
               <input type="hidden" name="recurringTicketId" value={template.id} />
-              <TzOffsetField />
 
               <div className="grid gap-x-4 gap-y-5 sm:grid-cols-2">
                 <RunAtField

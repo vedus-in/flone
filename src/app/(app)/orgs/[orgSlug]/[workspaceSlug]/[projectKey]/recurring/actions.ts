@@ -40,7 +40,7 @@ import {
   runAction,
 } from '@/lib/authz';
 import { prisma } from '@/lib/db';
-import { INVALID_INPUT, field, fieldErrorsOf, fieldList } from '@/lib/action-input';
+import { INVALID_INPUT, field, fieldErrorsOf, fieldList, optionalField } from '@/lib/action-input';
 import { fail, ok, type ActionResult } from '@/lib/result';
 import { nextOccurrence, rollToWeekday, toInstant } from '@/lib/reminder-math';
 import {
@@ -238,6 +238,8 @@ const updateSchema = z.discriminatedUnion('part', [
     repeat: ticketRepeatSchema,
     runAt: localDateTimeSchema,
     tzOffsetMinutes: tzOffsetSchema,
+    /** The run the dialog opened on. Absent when an agent asks for a new time. */
+    openedOn: z.string().datetime().optional(),
   }),
 ]);
 
@@ -265,6 +267,7 @@ export async function updateRecurringTicket(
       repeat: field(formData, 'repeat'),
       runAt: field(formData, 'runAt'),
       tzOffsetMinutes: field(formData, 'tzOffsetMinutes'),
+      openedOn: optionalField(formData, 'openedOn'),
     });
     if (!parsed.success) return fail(INVALID_INPUT, fieldErrorsOf(parsed.error));
     const input = parsed.data;
@@ -307,18 +310,16 @@ export async function updateRecurringTicket(
     const anchored = anchorFor(input.runAt, input.tzOffsetMinutes, input.repeat);
     if ('error' in anchored) return anchored.error;
 
-    // The form opens on the next run. Handed back as it was, that must not become
-    // the anchor: a monthly one set on the 31st, saved in February, would run on
-    // the 28th from then on. To the minute, because that is all the field holds.
-    const upcoming = nextOccurrence(
-      template.anchorAt,
-      template.repeat,
-      new Date(),
-      template.tzOffsetMinutes,
-    );
-    const sameMinute =
-      Math.floor(anchored.anchor.getTime() / 60_000) === Math.floor(upcoming.getTime() / 60_000);
-    if (input.repeat === template.repeat && sameMinute) return ok('Schedule unchanged.');
+    // The dialog opens on the next run. Handed back as it was, that must not
+    // become the anchor: a monthly one set on the 31st, saved in February, would
+    // run on the 28th from then on. Compared before any roll off a weekend, which
+    // is judged on the visitor's clock and not the template's, and to the minute,
+    // because that is all the field holds.
+    const minute = (at: Date | null) => at && Math.floor(at.getTime() / 60_000);
+    const untouched =
+      input.openedOn !== undefined &&
+      minute(new Date(input.openedOn)) === minute(toInstant(input.runAt, input.tzOffsetMinutes));
+    if (untouched && input.repeat === template.repeat) return ok('Schedule unchanged.');
 
     await prisma.recurringTicket.update({
       where: { id: template.id },

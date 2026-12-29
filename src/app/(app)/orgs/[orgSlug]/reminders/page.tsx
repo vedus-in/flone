@@ -25,7 +25,6 @@ import {
 import { ActionForm } from '../../../action-form';
 import { createReminder, deleteReminder } from './actions';
 import { RunAtField } from './run-at-field';
-import { TzOffsetField } from './tz-offset-field';
 
 export const metadata: Metadata = {
   title: 'Reminders',
@@ -284,7 +283,6 @@ export default async function RemindersPage({
           aria-label="New reminder"
         >
           <input type="hidden" name="orgSlug" value={ctx.org.slug} />
-          <TzOffsetField />
 
           <Field
             htmlFor="reminder-title"
