@@ -5,6 +5,7 @@ import { useActionState, useState } from 'react';
 
 import { Card, Field, FormError, Input, SubmitButton } from '@/components/ui';
 import type { ActionResult } from '@/lib/result';
+import { GoogleButton } from '../google-button';
 import { signIn } from './actions';
 
 /**
@@ -38,7 +39,8 @@ import { signIn } from './actions';
 const LINK =
   'rounded-sm font-medium text-brand-secondary underline-offset-4 hover:underline focus-visible:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring';
 
-export function LoginForm() {
+/** `notice` is why a Google sign-in failed. A failed password attempt replaces it. */
+export function LoginForm({ google, notice }: { google: boolean; notice?: string }) {
   const [state, formAction] = useActionState<ActionResult | null, FormData>(signIn, null);
   const [email, setEmail] = useState('');
 
@@ -51,10 +53,11 @@ export function LoginForm() {
         <Card.Description>Welcome back. Sign in to get to your boards.</Card.Description>
       </Card.Header>
 
-      <Card.Content>
-        <form action={formAction} className="flex flex-col gap-5">
-          <FormError>{error}</FormError>
+      <Card.Content className="gap-5">
+        <FormError>{error ?? notice}</FormError>
+        {google && <GoogleButton />}
 
+        <form action={formAction} className="flex flex-col gap-5">
           <Field htmlFor="login-email" label="Email">
             <Input
               id="login-email"

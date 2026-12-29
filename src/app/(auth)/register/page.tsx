@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 
 import { ButtonLink, Card } from '@/components/ui';
+import { isGoogleConfigured } from '@/lib/google';
 import { isHosted } from '@/lib/hosted';
 import { isRegistrationOpen } from '@/lib/settings';
 import { RegisterForm } from './register-form';
@@ -34,7 +35,9 @@ export const dynamic = 'force-dynamic';
  * disabled flag on an empty instance cannot brick it permanently.
  */
 export default async function RegisterPage() {
-  if (await isRegistrationOpen()) return <RegisterForm beta={isHosted()} />;
+  if (await isRegistrationOpen()) {
+    return <RegisterForm beta={isHosted()} google={isGoogleConfigured()} />;
+  }
 
   return (
     <Card className="gap-7 border-0 bg-transparent p-0">
