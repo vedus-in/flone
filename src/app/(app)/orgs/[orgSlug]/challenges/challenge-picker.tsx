@@ -18,6 +18,7 @@
 import { useEffect, useRef, useState, useTransition } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 
+import { ROW_INPUT_CLASS, SettingsSelect } from '@/components/settings-ui';
 import { PRIORITY_LABEL, PRIORITY_ORDER } from '@/lib/model';
 import { cx } from '@/lib/utils/cx';
 
@@ -36,9 +37,6 @@ export type PickerTab = { id: string; label: string };
 /** Typing pause before the URL is rewritten. Long enough not to fire per key. */
 const DEBOUNCE_MS = 250;
 
-const CONTROL =
-  'h-7 rounded-md border border-secondary bg-secondary_subtle px-2 text-xs text-primary transition-colors hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus-ring';
-
 /**
  * The board's own project filter, up in the page header. It writes the same
  * `?project=` the picker's select does -- the server scopes the whole page on
@@ -51,7 +49,7 @@ export function BoardProjectFilter({ projects }: { projects: PickerProject[] }) 
   const search = useSearchParams();
 
   return (
-    <select
+    <SettingsSelect
       aria-label="Filter board by project"
       value={search.get('project') ?? ''}
       onChange={(event) => {
@@ -61,7 +59,7 @@ export function BoardProjectFilter({ projects }: { projects: PickerProject[] }) 
         const query = params.toString();
         router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false });
       }}
-      className={CONTROL}
+      className="w-44 max-sm:w-36 lg:me-2"
     >
       <option value="">All projects</option>
       {projects.map((project) => (
@@ -69,7 +67,7 @@ export function BoardProjectFilter({ projects }: { projects: PickerProject[] }) 
           {project.name} ({project.key})
         </option>
       ))}
-    </select>
+    </SettingsSelect>
   );
 }
 
@@ -160,16 +158,16 @@ export function ChallengePicker({
   return (
     <div className="flex flex-col gap-2">
       <div className="flex flex-wrap items-center gap-2">
-        <div className="relative min-w-56 flex-1">
+        <div className="relative min-w-56 flex-1 max-sm:basis-full">
           <input
             type="search"
             value={text}
             onChange={(event) => setText(event.target.value)}
             maxLength={100}
             autoComplete="off"
-            placeholder="Search by title, or paste an issue ID like VED-153"
+            placeholder="Search by title or issue number"
             aria-label="Search issues to add"
-            className={cx(CONTROL, 'w-full pe-8')}
+            className={cx(ROW_INPUT_CLASS, 'w-full pe-8')}
           />
           {pending ? (
             <span
@@ -179,11 +177,11 @@ export function ChallengePicker({
           ) : null}
         </div>
 
-        <select
+        <SettingsSelect
           aria-label="Project"
           value={value.project}
           onChange={(event) => go({ project: event.target.value })}
-          className={CONTROL}
+          className="w-44 max-sm:flex-1"
         >
           <option value="">All projects</option>
           {projects.map((project) => (
@@ -191,13 +189,13 @@ export function ChallengePicker({
               {project.name} ({project.key})
             </option>
           ))}
-        </select>
+        </SettingsSelect>
 
-        <select
+        <SettingsSelect
           aria-label="Priority"
           value={value.priority}
           onChange={(event) => go({ priority: event.target.value })}
-          className={CONTROL}
+          className="w-36 max-sm:flex-1"
         >
           <option value="">Any priority</option>
           {PRIORITY_ORDER.map((priority) => (
@@ -205,27 +203,27 @@ export function ChallengePicker({
               {PRIORITY_LABEL[priority]}
             </option>
           ))}
-        </select>
+        </SettingsSelect>
 
-        <select
+        <SettingsSelect
           aria-label="Status"
           value={value.tab}
           onChange={(event) => go({ tab: event.target.value })}
-          className={CONTROL}
+          className="w-36 max-sm:flex-1"
         >
           {tabs.map((tab) => (
             <option key={tab.id} value={tab.id}>
               {tab.label}
             </option>
           ))}
-        </select>
+        </SettingsSelect>
 
-        <label className="flex h-7 cursor-pointer items-center gap-2 rounded-md border border-secondary px-2 text-xs text-primary transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-1 has-[:focus-visible]:outline-focus-ring">
+        <label className="flex h-8 cursor-pointer items-center gap-2 rounded-md border border-primary bg-secondary_subtle px-2.5 text-sm text-primary transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-1 has-[:focus-visible]:outline-focus-ring">
           <input
             type="checkbox"
             checked={value.mine}
             onChange={(event) => go({ mine: event.target.checked })}
-            className="size-3.5 accent-current"
+            className="size-3.5"
           />
           Assigned to me
         </label>
