@@ -1,0 +1,105 @@
+# flone.run, as a Coolify "Docker Compose" service on a server it shares with
+# other products. See docs/hosted.md. To run your own Flone, use the
+# docker-compose.yml in the root instead.
+#
+# Images are only pulled, never built here, and the limits are hard: together
+# 1.5 CPUs and 1.6 GB of memory. No ports are published; Coolify's proxy reaches
+# the app over the service's own network.
+#
+# Coolify generates and keeps every SERVICE_PASSWORD_* value itself.
+
+x-shared: &shared
+  restart: unless-stopped
+  cap_drop: [ALL]
+  security_opt: ['no-new-privileges:true']
+  # When the server runs short, the other products come first.
+  cpu_shares: 128
+  oom_score_adj: 500
+  logging:
+    driver: json-file
+    options:
+      max-size: 10m
+      max-file: '3'
+
+services:
+  # Long names on purpose: a plain `db` could answer for another product.
+  flone-app:
+    <<: *shared
+    image: ghcr.io/vedus-in/flone:${FLONE_VERSION:?}
+    init: true
+    read_only: true
+    tmpfs: ['/tmp:size=64m']
+    cpus: 0.75
+    # Four password hashes at once take 256 MB on top of the server itself.
+    mem_limit: 1024m
+    memswap_limit: 1024m
+    pids_limit: 256
+    expose: ['3000']
+    depends_on:
+      flone-db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://flone:${SERVICE_PASSWORD_FLONEDB}@flone-db:5432/flone?schema=public
+      APP_URL: ${APP_URL:?}
+      FLONE_HOSTED: 'true'
+      EMAIL_FROM: ${EMAIL_FROM:-}
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
+      CRON_SECRET: ${SERVICE_PASSWORD_64_FLONECRON}
+    healthcheck:
+      test: ['CMD', 'bun', '-e', "fetch('http://127.0.0.1:3000/login').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+
+  flone-db:
+    <<: *shared
+    image: postgres:18-alpine
+    user: postgres
+    command: >-
+      postgres -c max_connections=40 -c shared_buffers=128MB
+      -c max_parallel_workers_per_gather=0 -c max_wal_size=512MB -c temp_file_limit=1GB
+    cpus: 0.5
+    mem_limit: 512m
+    memswap_limit: 512m
+    pids_limit: 128
+    stop_grace_period: 30s
+    volumes: ['flone-data:/var/lib/postgresql']
+    environment:
+      POSTGRES_USER: flone
+      POSTGRES_DB: flone
+      POSTGRES_PASSWORD: ${SERVICE_PASSWORD_FLONEDB}
+    healthcheck:
+      # Over the network: during first setup Postgres already answers on the socket.
+      test: ['CMD', 'pg_isready', '-h', '127.0.0.1', '-U', 'flone', '-d', 'flone']
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
+
+  flone-cron:
+    <<: *shared
+    image: curlimages/curl:8.11.1
+    init: true
+    read_only: true
+    cpus: 0.1
+    mem_limit: 64m
+    memswap_limit: 64m
+    pids_limit: 32
+    depends_on:
+      flone-app:
+        condition: service_healthy
+    environment:
+      CRON_SECRET: ${SERVICE_PASSWORD_64_FLONECRON}
+    # The header goes in over stdin so the secret is not in the process list.
+    entrypoint:
+      - sh
+      - -c
+      - |
+        while true; do
+          printf 'authorization: Bearer %s\n' "$$CRON_SECRET" | curl -fsS --max-time 60 -o /dev/null -X POST -H @- http://flone-app:3000/api/cron/reminders || true
+          sleep 60
+        done
+
+volumes:
+  flone-data:
