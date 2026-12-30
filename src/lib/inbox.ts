@@ -113,10 +113,14 @@ async function latestIds(userId: string): Promise<string[]> {
   ]);
   const onIssues = await prisma.notification.findMany({
     where: {
-      userId,
-      OR: issues.flatMap(({ ticketId, _max: { createdAt } }) =>
-        createdAt ? [{ ticketId, createdAt }] : [],
-      ),
+      AND: [
+        where,
+        {
+          OR: issues.flatMap(({ ticketId, _max: { createdAt } }) =>
+            createdAt ? [{ ticketId, createdAt }] : [],
+          ),
+        },
+      ],
     },
     // Only for two in the same millisecond.
     distinct: ['ticketId'],
@@ -164,9 +168,8 @@ export async function loadInbox(userId: string): Promise<InboxItem[]> {
   const counts = await prisma.notification.groupBy({
     by: ['ticketId'],
     where: {
-      userId,
+      ...readable(userId),
       readAt: null,
-      createdAt: { gte: cutoff() },
       ticketId: { in: rows.flatMap((row) => row.ticketId ?? []) },
     },
     _count: true,

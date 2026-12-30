@@ -379,9 +379,9 @@ try {
 
   const stranger = await tryCall('create_comment', { ...own, body: 'nobody', agent: 'no-such-agent' });
   assert.equal(stranger.ok, false, 'an unknown agent must fail, not fall back to the person');
-  assert.equal((await call('get_ticket', own)).comments.length, 3);
   const blank = await tryCall('create_comment', { ...own, body: 'nobody', agent: '  ' });
   assert.equal(blank.ok, false, 'a blank agent must fail too');
+  assert.equal((await call('get_ticket', own)).comments.length, 3, 'and neither left a comment');
   const nested = await tryCall('delete_organization', { orgSlug, confirmName: orgName, agent: agentId });
   assert.equal(nested.ok, false, 'an agent is never an owner');
   step('an unknown agent is refused, and an agent cannot delete the organization');

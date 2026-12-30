@@ -92,8 +92,17 @@ export async function POST(request: Request): Promise<Response> {
     );
   }
 
-  // Housekeeping, and last: a failure here must not report the tickets as late.
-  await pruneInbox().catch(() => console.error('[cron] inbox not pruned'));
+  // Housekeeping, and last, so the tickets are made whatever happens here. It has
+  // an error of its own, sent with the ticket counts: they are not what failed.
+  try {
+    await pruneInbox();
+  } catch {
+    console.error('[cron] inbox not pruned');
+    return Response.json(
+      { error: 'inbox_not_pruned', recurring },
+      { status: 500, headers: NO_STORE },
+    );
+  }
 
   return Response.json({ ok: true, recurring }, { headers: NO_STORE });
 }

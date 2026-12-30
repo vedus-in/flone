@@ -37,7 +37,7 @@ Without an agent, everything done over MCP is signed by you. To have it signed b
 - **In the project's `CLAUDE.md` or `AGENTS.md`.** The Agents page has the text to paste. It tells the assistant to pass `agent: "<agent-id>"`, an argument every tool takes. Use this when one connection serves many projects.
 - **On the connection**, as a second header: `X-Flone-Agent: <agent-id>`. Use this when the connection belongs to one project.
 
-The two parts do different jobs. The **token** proves the call comes from you. The **agent id** only says which of your agents is working, so it is not a secret and can be committed. An id that is not one of yours, or a blank one, fails the call and changes nothing; it never falls back to your name.
+The two parts do different jobs. The **token** proves the call comes from you. The **agent id** only says which of your agents is working, so it is not a secret and can be committed. An id that is not one of yours fails the call and changes nothing; it never falls back to your name. So does a blank `agent` argument. A blank `X-Flone-Agent` header is different: it counts as no header, and the call is yours.
 
 As an agent:
 
