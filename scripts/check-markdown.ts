@@ -24,6 +24,9 @@
  *      pipe table with no GFM degrades to a paragraph of pipes rather than to
  *      an error.
  *
+ *   5. A TICK MUST LAND ON THE BOX THAT WAS CLICKED. `tickable` checkboxes edit
+ *      one character of the stored body (`src/lib/tasks.ts`).
+ *
  * Runs on Bun, for the tsconfig `@/` paths and the TSX in the import graph:
  *
  *   bun scripts/check-markdown.ts
@@ -34,8 +37,11 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 
 import { Prose } from '../src/components/ui';
+import { setTask, tickAt } from '../src/lib/tasks';
 
 const html = (markdown: string) => renderToStaticMarkup(createElement(Prose, null, markdown));
+const tickable = (markdown: string) =>
+  renderToStaticMarkup(createElement(Prose, { tickable: true, children: markdown }));
 
 let passed = 0;
 function check(name: string, run: () => void) {
@@ -92,9 +98,9 @@ check('gfm extras render', () => {
 });
 
 /**
- * The checkbox is `disabled` because nothing writes back -- a tickable box in a
- * rendered comment is a control that silently discards the click. `globals.css`
- * styles this element on the strength of that.
+ * The checkbox is `disabled` unless the caller asks for `tickable` -- where
+ * nothing writes back, as in a comment or a published document, a live box is a
+ * control that silently discards the click.
  */
 check('task list checkboxes are disabled', () => {
   const out = html('- [x] done\n- [ ] todo');
@@ -133,6 +139,74 @@ check('javascript: image sources are still stripped', () => {
 /* 7. Empty and whitespace-only bodies must not throw. */
 check('empty input renders nothing', () => {
   assert.doesNotMatch(html(''), /<p>/);
+});
+
+/**
+ * 8. Ticking. A click edits the stored Markdown, so the box on screen and the
+ *    line `setTask` changes have to be the same one. Getting it wrong ticks
+ *    somebody else's item and reports success.
+ */
+const LISTS = [
+  '- [ ] plain\n- [x] done',
+  '# Title\n\nText\n\n1. [ ] numbered\n2) [X] other marker',
+  '- [ ] parent\n  - [ ] child\n    * [x] grandchild',
+  '- [ ] spaced out\n\n- [ ] with blank lines',
+  '> - [ ] quoted\n> - [x] twice',
+  '- - [ ] a list in a list',
+];
+
+check('every rendered box is tickable, and ticks its own line', () => {
+  for (const body of LISTS) {
+    const boxes = tickable(body).match(/<input[^>]*>/g) ?? [];
+    assert.equal(boxes.length, body.match(/\[[ xX]\]/g)?.length, body);
+
+    for (const box of boxes) {
+      assert.doesNotMatch(box, /disabled/, body);
+      const line = Number(/data-line="(\d+)"/.exec(box)?.[1]);
+      const label = /aria-label="([^"]+)"/.exec(box)?.[1] ?? '';
+      const text = body.split('\n')[line - 1];
+      assert.ok(label && text.endsWith(`] ${label}`), `${box} points at "${text}"`);
+
+      const done = !box.includes('checked');
+      const next = setTask(body, tickAt(body, line, done));
+      const expected = body.split('\n');
+      expected[line - 1] = text.replace(/\[[ xX]\]/, done ? '[x]' : '[ ]');
+      assert.equal(next, expected.join('\n'));
+    }
+  }
+});
+
+check('brackets that are not tasks are left alone', () => {
+  const body = '```\n- [ ] in a code block\n```\n\n[ ] no bullet\n\n- [link](https://example.com)';
+  assert.doesNotMatch(tickable(body), /<input/);
+  assert.equal(setTask(body, tickAt(body, 5, true)), null);
+});
+
+check('a tick finds its task when the body has changed around it', () => {
+  const tick = tickAt('- [ ] first\n- [ ] second', 2, true);
+  assert.equal(
+    setTask('New intro\n\n- [x] first\n- [ ] second', tick),
+    'New intro\n\n- [x] first\n- [x] second',
+  );
+  // Already ticked by someone else: still ticked. It sets, it does not flip.
+  assert.equal(setTask('- [ ] first\n- [x] second', tick), '- [ ] first\n- [x] second');
+  assert.equal(setTask('- [ ] first', tick), null);
+});
+
+check('a tick never lands on a twin', () => {
+  const second = tickAt('- [ ] test\n- [ ] test', 2, true);
+  // One line further down, the line number would now name the first of the two.
+  assert.equal(setTask('Intro\n- [ ] test\n- [ ] test', second), 'Intro\n- [ ] test\n- [x] test');
+  // One of them is gone, and nothing says which.
+  assert.equal(setTask('- [ ] test', second), null);
+  // The task is gone and only the example of it in a code block is left.
+  const example = '```\n- [ ] test\n```';
+  assert.equal(setTask(example, tickAt(`- [ ] test\n\n${example}`, 1, true)), null);
+});
+
+check('every live checkbox has a name', () => {
+  assert.match(tickable('- [ ] ![Deploy](/api/attachments/a)'), /aria-label="Deploy"/);
+  assert.match(tickable('- [ ] ![](/api/attachments/a)'), /aria-label="Task"/);
 });
 
 console.log(`check-markdown: ${passed} checks passed`);

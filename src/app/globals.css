@@ -146,13 +146,28 @@
     }
 
     /*
-     * GFM task lists. The checkbox replaces the bullet, and react-markdown
-     * renders it disabled -- ticking a box in a comment must not look like it
-     * saves something, because nothing here writes back.
+     * GFM task lists. The checkbox replaces the bullet. react-markdown renders
+     * it disabled, and it stays that way where nothing writes a tick back -- a
+     * comment, a published document -- so it never looks like it saves.
      */
-    & li:has(> input[type="checkbox"]) {
+    & li:has(> input[type="checkbox"], > label) {
         margin-left: -1.25em;
         list-style: none;
+    }
+
+    /*
+     * One that does save (`rehypeTasks` in `src/lib/tasks.ts`). The padding is
+     * click area only: inline, so it moves nothing, and pulled back on the left
+     * by as much as it adds.
+     */
+    & li label {
+        margin-left: -0.5em;
+        padding: 0.35em 0 0.35em 0.5em;
+        cursor: pointer;
+    }
+
+    & li label input {
+        cursor: inherit;
     }
 
     & input[type="checkbox"] {

@@ -44,7 +44,8 @@ import { prisma } from '@/lib/db';
 import { INVALID_INPUT, field, fieldErrorsOf } from '@/lib/action-input';
 import { wouldCycle } from '@/lib/documents';
 import { fail, ok, type ActionResult } from '@/lib/result';
-import { cuid, documentBodySchema, documentTitleSchema } from '@/lib/validation';
+import { TASK_STALE, setTask, type TaskTick } from '@/lib/tasks';
+import { cuid, documentBodySchema, documentTitleSchema, taskTickSchema } from '@/lib/validation';
 
 const NOT_YOURS = 'Only the person who wrote this, or an admin, can delete it.';
 
@@ -185,6 +186,42 @@ export async function updateDocument(
       revalidatePath(documentPath(ctx.org, ctx.project, ctx.document.parentId));
     }
     return ok('Saved.');
+  });
+}
+
+/* -------------------------------------------------------------------------- */
+/* setDocumentTask                                                             */
+/* -------------------------------------------------------------------------- */
+
+const setTaskSchema = taskTickSchema.extend({ documentId: cuid });
+
+/** Tick or untick one checkbox in the body. `setIssueTask`, for a document. */
+export async function setDocumentTask(
+  input: TaskTick & { documentId: string },
+): Promise<ActionResult> {
+  return runAction(async () => {
+    await requireUser();
+    const parsed = setTaskSchema.safeParse(input);
+    if (!parsed.success) return fail(INVALID_INPUT, fieldErrorsOf(parsed.error));
+
+    const ctx = await requireDocument(parsed.data.documentId);
+    const body = setTask(ctx.document.body, parsed.data);
+
+    // Matched on the text just read: an edit that lands in between makes this
+    // write nothing, rather than writing over it.
+    const written =
+      body !== null &&
+      (
+        await prisma.document.updateMany({
+          where: { id: ctx.document.id, projectId: ctx.project.id, body: ctx.document.body },
+          data: { body },
+        })
+      ).count === 1;
+
+    // On a refusal too, so the page shows the list as it is now.
+    revalidatePath(docsPath(ctx.org, ctx.project));
+    revalidatePath(documentPath(ctx.org, ctx.project, ctx.document.id));
+    return written ? ok() : fail(TASK_STALE);
   });
 }
 
