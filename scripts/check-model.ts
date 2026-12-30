@@ -63,6 +63,7 @@ import {
   STATE_GROUP_RANK,
   STATE_TYPE_GROUPS,
   TAB_STATE_TYPES,
+  arrangeColumns,
   inferStateType,
   isAbandoned,
   isDone,
@@ -515,6 +516,34 @@ ok('a drop moves one card, and nothing the board was not showing', () => {
   // Alone in its new column, or no longer on the list itself, nothing moves.
   assert.equal(drop(['b'], 'b'), saved.join(' '));
   assert.equal(drop(['a', 'gone', 'b'], 'gone'), saved.join(' '));
+});
+
+ok('an arranged column keeps its order, and what joins it later has a set place', () => {
+  // `id:column it was arranged in:number it got there`, all of them in `type`.
+  const order = (type: string, ...rows: string[]) =>
+    arrangeColumns(
+      rows.map((row) => {
+        const [id, columnType, columnPosition] = row.split(':');
+        return {
+          id,
+          state: { type },
+          columnType: columnType ?? null,
+          columnPosition: columnPosition === undefined ? null : Number(columnPosition),
+        } as { id: string } & Parameters<typeof arrangeColumns>[0][number];
+      }),
+    )
+      .map((row) => row.id)
+      .join(' ');
+
+  // Never dragged: the priority order the query returned, untouched.
+  assert.equal(order('UNSTARTED', 'urgent', 'high', 'low'), 'urgent high low');
+  // Dragged: the arrangement wins over the priority order it arrives in.
+  assert.equal(order('UNSTARTED', 'a:UNSTARTED:2', 'b:UNSTARTED:0', 'c:UNSTARTED:1'), 'b c a');
+  // New work waits at the end; newly finished work is what Done opens with.
+  assert.equal(order('UNSTARTED', 'new', 'a:UNSTARTED:1', 'b:UNSTARTED:0'), 'b a new');
+  assert.equal(order('COMPLETED', 'a:COMPLETED:1', 'new', 'b:COMPLETED:0'), 'new b a');
+  // A number from the column it came from says nothing about this one.
+  assert.equal(order('STARTED', 'moved:UNSTARTED:0', 'a:STARTED:1', 'b:STARTED:0'), 'b a moved');
 });
 
 console.log('\nschedule wall clocks');

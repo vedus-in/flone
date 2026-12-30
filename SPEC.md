@@ -1033,6 +1033,12 @@ Ticket-scoped mutations `revalidatePath` **both** the ticket page and its board.
   the one column it touches, inside its transaction.
 - `BoardColumn.position` uses the same scheme and is fixed at `0,1,2` for the seeded columns.
 
+> **AMENDED 2026-12-30.** The organization's Issues board has an order of its own, because its
+> columns mix projects and `Ticket.position` does not compare across them. It is
+> `Ticket.columnPosition`, valid only while the issue is still in `Ticket.columnType`, and shared by
+> everyone. A drop renumbers that one column without touching `updatedAt`. Until somebody drags a
+> card there, a column sorts by priority. `arrangeColumns` in `src/lib/model.ts` is the read order.
+
 ---
 
 ## 7. Decisions log — where the lenses disagreed

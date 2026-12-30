@@ -310,7 +310,7 @@ export default async function OrgIssuesPage({
             key={boardTypes.join()}
             rows={rows}
             types={boardTypes}
-            arrangeable={view.tab === 'focus'}
+            focus={view.tab === 'focus'}
           />
         ) : (
           <div className="pb-6">

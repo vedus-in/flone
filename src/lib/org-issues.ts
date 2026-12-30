@@ -6,7 +6,7 @@ import { visibleProject, type OrgRef } from '@/lib/authz';
 import { prisma } from '@/lib/db';
 import { ISSUE_SELECT, loadChildProgress, toIssueRow, utcToday, type IssueRow } from '@/lib/issues';
 import { issueKeyOf, VIEW_TAB_TYPES, type IssueView } from '@/lib/issue-view';
-import { isOpen } from '@/lib/model';
+import { arrangeColumns, isOpen } from '@/lib/model';
 import { STATE_ORDER, WORKSPACE_ORDER } from '@/lib/validation';
 
 /**
@@ -39,7 +39,8 @@ export const OPEN_LIMIT = 500;
 export const FINISHED_LIMIT = 100;
 
 /**
- * Most urgent first, then most recently touched. `Ticket.position` is dense per
+ * The default, until somebody drags a column into an order of their own: most
+ * urgent first, then most recently touched. `Ticket.position` is dense per
  * (project, state) and says nothing across projects. The enum is declared
  * NONE..URGENT, so `desc` really is "urgent at the top".
  */
@@ -49,6 +50,26 @@ const OPEN_ORDER = [
   { id: 'asc' as const },
 ];
 const FINISHED_ORDER = [{ updatedAt: 'desc' as const }, { id: 'asc' as const }];
+
+/**
+ * One whole column of the Issues board, top to bottom, as ids: what a drop is
+ * worked into. Every project in the organization is in it, including any the
+ * person dropping cannot see, because the order is one everybody shares and
+ * leaving some out would shuffle them for the people who can. It goes back into
+ * the database and never to the client.
+ */
+export async function loadColumn(
+  tx: Prisma.TransactionClient,
+  organizationId: string,
+  type: WorkflowStateType,
+): Promise<string[]> {
+  const rows = await tx.ticket.findMany({
+    where: { project: { workspace: { organizationId } }, state: { type } },
+    orderBy: isOpen(type) ? OPEN_ORDER : FINISHED_ORDER,
+    select: { id: true, columnType: true, columnPosition: true, state: { select: { type: true } } },
+  });
+  return arrangeColumns(rows).map((row) => row.id);
+}
 
 /**
  * How a Focus list reads: the arrangement first, then the default for a list
@@ -65,6 +86,8 @@ export const FOCUS_ORDER = [
 function selectFor(userId: string) {
   return {
     ...ISSUE_SELECT,
+    columnType: true,
+    columnPosition: true,
     project: {
       select: { id: true, name: true, key: true, workspace: { select: { slug: true } } },
     },
@@ -143,6 +166,10 @@ export async function loadOrgIssues(ctx: OrgScope, view: IssueView): Promise<Org
       prisma.ticket.count({ where: of([...types]) }),
     ]);
     found = [...open, ...done];
+    // Arranged after the caps, which are still about what is most urgent. Under
+    // any other grouping these columns are not on screen, and their order would
+    // only look like none at all.
+    if (view.layout === 'board' || view.grouping === 'status') found = arrangeColumns(found);
     total = count;
   }
 
