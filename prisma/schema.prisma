@@ -474,6 +474,15 @@ model Ticket {
   createdAt   DateTime       @default(now())
   updatedAt   DateTime       @updatedAt
 
+  /// Where this issue was dragged to on the organization's Issues board, and the
+  /// column that was in. `position` cannot say it: that one is dense per project,
+  /// and a column there mixes projects. Null until somebody arranges the column.
+  ///
+  /// The number counts only while the issue is still in `columnType`, so nothing
+  /// that changes a status has to remember to clear it. See `arrangeColumns`.
+  columnType     WorkflowStateType?
+  columnPosition Int?
+
   comments       Comment[]
   challengePicks ChallengePick[]
   attachments    Attachment[]

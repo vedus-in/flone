@@ -2,7 +2,8 @@
 
 /**
  * Server Actions behind the organization's Issues page: the viewer's own Focus
- * list, and moving an issue between status columns that span projects.
+ * list, the order of the shared board, and moving an issue between status
+ * columns that span projects.
  *
  * The universal rules from `issue-actions.ts` hold here unchanged: the literal
  * first statement is `await requireUser()`, input is re-parsed with zod, and
@@ -34,7 +35,7 @@ import { INVALID_INPUT, fieldErrorsOf } from '@/lib/action-input';
 import { prisma } from '@/lib/db';
 import { placeDropped, positionWrites } from '@/lib/focus';
 import { isOpen } from '@/lib/model';
-import { FOCUS_ORDER } from '@/lib/org-issues';
+import { FINISHED_LIMIT, FOCUS_ORDER, OPEN_LIMIT, loadColumn } from '@/lib/org-issues';
 import { fail, ok, type ActionResult } from '@/lib/result';
 import { STATE_ORDER, cuid, slugSchema } from '@/lib/validation';
 
@@ -51,9 +52,9 @@ const ticketOnly = z.object({ ticketId: cuid });
 
 /**
  * The column a card was dropped in, as it now reads. Bounded like any other
- * client array.
+ * client array, by the most cards a board can show.
  */
-const column = z.array(cuid).max(500);
+const column = z.array(cuid).max(OPEN_LIMIT + FINISHED_LIMIT);
 
 /**
  * Persist a drop on the caller's OWN Focus list.
@@ -65,7 +66,7 @@ const column = z.array(cuid).max(500);
  * Every read and write is scoped to the session user, so an id the caller does
  * not own matches no row and reorders nothing.
  */
-async function saveDrop(
+async function saveFocusDrop(
   userId: string,
   organizationId: string,
   drop: { ticketId: string; column: string[] },
@@ -89,6 +90,39 @@ async function saveDrop(
         prisma.challengePick.updateMany({ where: { ...where, ticketId }, data: { position } }),
       ),
   );
+}
+
+/**
+ * Persist a drop on the shared Issues board, for everyone in the organization.
+ *
+ * Worked into the whole column for the same reason as above. Written in SQL
+ * because `updatedAt` must not move: an arrangement is not an edit, and Prisma
+ * would mark every issue below the card as touched just now.
+ */
+async function saveColumnDrop(
+  organizationId: string,
+  type: WorkflowStateType,
+  drop: { ticketId: string; column: string[] },
+): Promise<void> {
+  await prisma.$transaction(async (tx) => {
+    // One drop at a time per organization, so a second one is worked into the
+    // first rather than into the list as it was before it.
+    await tx.$executeRaw`SELECT id FROM "Organization" WHERE id = ${organizationId} FOR UPDATE`;
+
+    const after = placeDropped(await loadColumn(tx, organizationId, type), drop.column, drop.ticketId);
+    const writes = positionWrites(after);
+    const ids = writes.map((write) => write.ticketId);
+    const positions = writes.map((write) => write.position);
+
+    // Locked in id order first, as `placeIssue` does, so the two cannot deadlock.
+    await tx.$executeRaw`SELECT id FROM "Ticket" WHERE id = ANY(${ids}) ORDER BY id FOR UPDATE`;
+    await tx.$executeRaw`
+      UPDATE "Ticket" AS t
+      SET "columnType" = ${type}::"WorkflowStateType", "columnPosition" = w.position
+      FROM unnest(${ids}::text[], ${positions}::int[]) AS w(id, position)
+      WHERE t.id = w.id
+        AND (t."columnType", t."columnPosition") IS DISTINCT FROM (${type}::"WorkflowStateType", w.position)`;
+  });
 }
 
 /* -------------------------------------------------------------------------- */
@@ -194,7 +228,35 @@ export async function reorderFocus(input: {
 
     const ctx = await requireTicket(parsed.data.ticketId);
 
-    await saveDrop(user.id, ctx.org.id, parsed.data);
+    await saveFocusDrop(user.id, ctx.org.id, parsed.data);
+
+    revalidatePath(orgIssuesPath(ctx.org));
+    return ok();
+  });
+}
+
+/**
+ * Rearrange a column of the shared board. Like `reorderFocus`, never a status:
+ * the column is the one the issue is in now, read from its row.
+ */
+export async function reorderColumn(input: {
+  ticketId: string;
+  column: string[];
+}): Promise<ActionResult> {
+  return runAction(async () => {
+    await requireUser();
+
+    const parsed = reorderSchema.safeParse(input);
+    if (!parsed.success) return fail(INVALID_INPUT, fieldErrorsOf(parsed.error));
+
+    // Any role may arrange, as any role may on a project's own board.
+    const ctx = await requireTicket(parsed.data.ticketId);
+    const state = await prisma.workflowState.findUniqueOrThrow({
+      where: { id: ctx.ticket.stateId },
+      select: { type: true },
+    });
+
+    await saveColumnDrop(ctx.org.id, state.type, parsed.data);
 
     revalidatePath(orgIssuesPath(ctx.org));
     return ok();
@@ -208,8 +270,9 @@ export async function reorderFocus(input: {
 const moveSchema = z.object({
   ticketId: cuid,
   type: z.nativeEnum(WorkflowStateType),
-  /** Only the Focus board sends one: it is the only one with an order to keep. */
-  column: column.optional(),
+  column,
+  /** Whose order the drop belongs to: the viewer's Focus list, or the shared board. */
+  focus: z.boolean(),
 });
 
 /**
@@ -221,7 +284,8 @@ const moveSchema = z.object({
 export async function moveIssueToType(input: {
   ticketId: string;
   type: WorkflowStateType;
-  column?: string[];
+  column: string[];
+  focus: boolean;
 }): Promise<ActionResult> {
   return runAction(async () => {
     const user = await requireUser();
@@ -248,9 +312,9 @@ export async function moveIssueToType(input: {
     const result = await setIssueState({ ticketId: ctx.ticket.id, stateId: state.id });
     if (!result.ok) return result;
 
-    if (parsed.data.column) {
-      await saveDrop(user.id, ctx.org.id, { ticketId: ctx.ticket.id, column: parsed.data.column });
-    }
+    const drop = { ticketId: ctx.ticket.id, column: parsed.data.column };
+    if (parsed.data.focus) await saveFocusDrop(user.id, ctx.org.id, drop);
+    else await saveColumnDrop(ctx.org.id, parsed.data.type, drop);
     return ok();
   });
 }

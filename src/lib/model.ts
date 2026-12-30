@@ -112,6 +112,32 @@ export function isOpen(type: WorkflowStateType): boolean {
   return !isDone(type) && !isAbandoned(type);
 }
 
+/** What the Issues board needs to know to put an issue in its place. */
+export type Arranged = {
+  state: { type: WorkflowStateType };
+  columnType: WorkflowStateType | null;
+  columnPosition: number | null;
+};
+
+/**
+ * The Issues board's columns in the order people dragged them into. `rows` comes
+ * in the default order, and keeps it wherever nobody has arranged anything.
+ *
+ * An issue that joined its column after it was arranged has no place in it yet.
+ * It goes to the end, as on a project's own board -- except finished work, which
+ * goes on top, because the latest is what those columns are read for.
+ */
+export function arrangeColumns<T extends Arranged>(rows: readonly T[]): T[] {
+  const place = ({ state, columnType, columnPosition }: T) =>
+    columnPosition !== null && columnType === state.type
+      ? columnPosition
+      : isOpen(state.type)
+        ? Number.MAX_SAFE_INTEGER
+        : -1;
+  // Stable, so equal places keep the order they arrived in.
+  return [...rows].sort((a, b) => place(a) - place(b));
+}
+
 /**
  * The migration's name -> type inference, in TypeScript.
  *

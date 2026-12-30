@@ -1,6 +1,7 @@
 /**
- * The arithmetic of a person's Focus list: the issues they have starred, in the
- * order they arranged them. One row per star, in `ChallengePick`.
+ * The arithmetic of a drop, for the two orders people arrange by hand: a
+ * person's Focus list (one row per star, in `ChallengePick`) and the columns of
+ * the shared Issues board (`Ticket.columnPosition`).
  *
  * Import-free, because `scripts/check-model.ts` runs it straight from Node.
  */
@@ -30,7 +31,7 @@ export function placeDropped(
 }
 
 /**
- * The `ChallengePick.position` writes that number a list from the top.
+ * The position writes that number a list from the top.
  *
  * Each pair is numbered from its index BEFORE the sort, so writing the rows in
  * id order changes only which order they are LOCKED in -- never the number each

@@ -10,10 +10,10 @@
  *     `moveIssueToType` resolves the column back to a state of each issue's own
  *     project. A card whose project calls that state something else says so.
  *
- *   - Order inside a column is a priority sort, except on the Focus tab, where it
- *     is the owner's own arrangement and a drop saves it. `Ticket.position` is
- *     dense within a (projectId, stateId) pair and has no meaning across
- *     projects, so there is nothing else a reorder could be written to.
+ *   - Order inside a column is its own arrangement, shared by everyone, and not
+ *     the one each project's board has: `Ticket.position` is dense within a
+ *     (projectId, stateId) pair and has no meaning across projects. On the Focus
+ *     tab it is the viewer's own list instead, and nobody else's view changes.
  */
 
 import { useEffect, useMemo, useState } from 'react';
@@ -38,7 +38,7 @@ import { STATE_TYPE_GROUPS, isStockStateName } from '@/lib/model';
 import type { OrgIssueRow } from '@/lib/org-issues';
 import { cx } from '@/lib/utils/cx';
 
-import { moveIssueToType, reorderFocus } from './actions';
+import { moveIssueToType, reorderColumn, reorderFocus } from './actions';
 import { PriorityPicker, StatusPicker, useEditing } from './issue-pickers';
 
 const PRIORITY_CHIP =
@@ -144,13 +144,13 @@ function toRecords(rows: OrgIssueRow[], types: readonly WorkflowStateType[]) {
 export function IssuesBoard({
   rows,
   types,
-  arrangeable,
+  focus,
 }: {
   rows: OrgIssueRow[];
   /** The state types this tab shows, one column each. */
   types: readonly WorkflowStateType[];
-  /** True on the Focus tab, the one view whose order is the viewer's to set. */
-  arrangeable: boolean;
+  /** True on the Focus tab, whose order is the viewer's own rather than shared. */
+  focus: boolean;
 }) {
   const [records, setRecords] = useState(() => toRecords(rows, types));
   const { run } = useEditing();
@@ -174,20 +174,17 @@ export function IssuesBoard({
         const stayed = meta.overContainer === meta.activeContainer;
         const ticketId = String(meta.event.active.id);
         // What the card landed among, which is what says where it now belongs.
-        const column = arrangeable
-          ? (next[meta.overContainer] ?? []).map((issue) => issue.id)
-          : undefined;
+        const column = (next[meta.overContainer] ?? []).map((issue) => issue.id);
 
         if (stayed) {
           // An ARRANGEMENT, never a status: the column holds every state of its
           // type, and asking for the type again would pull a card out of "In
-          // Review". Where the order is a sort, there is nothing to save.
-          if (column) run(() => reorderFocus({ ticketId, column }), restore);
-          else restore();
+          // Review".
+          run(() => (focus ? reorderFocus : reorderColumn)({ ticketId, column }), restore);
           return;
         }
         const type = meta.overContainer as WorkflowStateType;
-        run(() => moveIssueToType({ ticketId, type, column }), restore);
+        run(() => moveIssueToType({ ticketId, type, column, focus }), restore);
       }}
     >
       <KanbanBoard className="flex flex-col gap-2 px-2 pb-2 md:min-h-[calc(100dvh-106px)] md:flex-row md:overflow-x-auto">
