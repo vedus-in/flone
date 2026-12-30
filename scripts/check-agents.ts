@@ -236,9 +236,10 @@ async function databaseChecks(): Promise<boolean> {
       assert.deepEqual(await loadInbox(ada.id), []);
     });
 
-    await check('a removed agent stops working', async () => {
-      await prisma.membership.deleteMany({ where: { userId: adaAgent.id } });
+    await check('an agent stops working once it, or its owner, is removed', async () => {
+      await prisma.membership.deleteMany({ where: { userId: { in: [adaAgent.id, boss.id] } } });
       assert.equal(await sessionForAgent(signedIn(ada), adaAgent.agentId), null);
+      assert.equal(await sessionForAgent(signedIn(boss), bossAgent.agentId), null);
     });
   } finally {
     const ours = { email: { startsWith: run } };

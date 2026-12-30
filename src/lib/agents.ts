@@ -55,21 +55,26 @@ export type ActingAgent = { session: SessionRecord; organizationId: string };
 /**
  * The agent an id names, if the person who presented the token owns it.
  *
- * Null for an id that does not exist, belongs to somebody else, or has been
- * removed from its organization: one answer, so an id cannot be probed for.
+ * Null for an id that does not exist, belongs to somebody else, or is no longer in
+ * an organization with its owner: one answer, so an id cannot be probed for.
  */
 export async function sessionForAgent(
   owner: SessionRecord,
   agentId: string,
 ): Promise<ActingAgent | null> {
+  // `removeMember` takes a person's agents out with them. Asked again here, so an
+  // agent created in that same instant is not left working without its owner.
+  const shared: Prisma.MembershipWhereInput = {
+    organization: { memberships: { some: { userId: owner.user.id } } },
+  };
   const agent = await prisma.user.findFirst({
-    where: { agentId, agentOwnerId: owner.user.id, memberships: { some: {} } },
+    where: { agentId, agentOwnerId: owner.user.id, memberships: { some: shared } },
     select: {
       id: true,
       email: true,
       name: true,
       agentOwnerId: true,
-      memberships: { select: { organizationId: true }, take: 1 },
+      memberships: { where: shared, select: { organizationId: true }, take: 1 },
     },
   });
   if (!agent) return null;
