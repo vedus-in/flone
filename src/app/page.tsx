@@ -47,7 +47,7 @@ export function generateMetadata(): Metadata {
   return {
     title: { absolute: 'Flone — the kanban system for teams and agents' },
     description:
-      'Flone is a purpose-built kanban tool for small teams and the agents working alongside them: boards, cycles, daily challenges and a first-class MCP server.',
+      'Flone is a purpose-built kanban tool for small teams and the agents working alongside them: boards, cycles, one list of every issue and a first-class MCP server.',
     ...(isHosted() && { robots: { index: true, follow: true } }),
   };
 }
@@ -68,7 +68,7 @@ const MCP_CLIENTS = ['Claude Code', 'Claude', 'Cursor', 'Codex', 'Copilot', 'Win
 const REST: Array<[name: string, what: string, tool: string]> = [
   ['Documents', 'Specs and runbooks beside the work, nested, with a public link when you want one', 'create_document'],
   ['Saved views', 'Filter the issue list once, name it, and share it with the project', 'create_view'],
-  ['Daily Challenges', 'A private board for today, picked from any project in your organization', 'add_challenge'],
+  ['Focus', 'Star issues from any project and work through your own private list', 'add_focus'],
   ['Recurring issues', 'Daily, weekday, weekly or monthly, already assigned when they appear', 'create_recurring_ticket'],
   ['Sub-issues', 'Break an issue down and keep the pieces attached to it', 'update_ticket'],
   ['Labels', 'One set per project, on issues and in every filter', 'create_label'],
