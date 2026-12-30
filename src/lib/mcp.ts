@@ -37,6 +37,7 @@ import { ensureCycles } from '@/lib/cycles';
 import { ancestorChain, descendantIds, flattenTree } from '@/lib/documents';
 import { appUrl } from '@/lib/email';
 import { listNavTree } from '@/lib/nav';
+import { FOCUS_ORDER } from '@/lib/org-issues';
 import { TICKET_REPEAT_LABEL, formatWhen } from '@/lib/schedule-math';
 import type { ActionResult } from '@/lib/result';
 import { getAppSettings, isRegistrationOpen } from '@/lib/settings';
@@ -1989,14 +1990,7 @@ export const TOOLS: Tool[] = [
           // again on every read.
           ticket: { project: visibleProject(ctx.user.id, { organizationId: ctx.org.id }) },
         },
-        // Same order the page renders in, arrangement included, so a caller
-        // reads the list the person actually sees.
-        orderBy: [
-          { position: 'asc' },
-          { ticket: { priority: 'desc' } },
-          { ticket: { updatedAt: 'desc' } },
-          { id: 'asc' },
-        ],
+        orderBy: FOCUS_ORDER,
         select: {
           ticket: {
             select: {

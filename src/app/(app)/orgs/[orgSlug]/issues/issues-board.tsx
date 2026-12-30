@@ -172,23 +172,22 @@ export function IssuesBoard({
         if (meta.kind !== 'item') return;
         const restore = () => setRecords(meta.previousValue);
         const stayed = meta.overContainer === meta.activeContainer;
-        // The whole board, read top-left to bottom-right. One list settles both
-        // the order within a column and where a card landed in a new one.
-        const order = arrangeable
-          ? columns.flatMap(({ type }) => (next[type] ?? []).map((issue) => issue.id))
+        const ticketId = String(meta.event.active.id);
+        // What the card landed among, which is what says where it now belongs.
+        const column = arrangeable
+          ? (next[meta.overContainer] ?? []).map((issue) => issue.id)
           : undefined;
 
         if (stayed) {
           // An ARRANGEMENT, never a status: the column holds every state of its
           // type, and asking for the type again would pull a card out of "In
           // Review". Where the order is a sort, there is nothing to save.
-          if (order) run(() => reorderFocus({ ticketIds: order }), restore);
+          if (column) run(() => reorderFocus({ ticketId, column }), restore);
           else restore();
           return;
         }
-        const ticketId = String(meta.event.active.id);
         const type = meta.overContainer as WorkflowStateType;
-        run(() => moveIssueToType({ ticketId, type, order }), restore);
+        run(() => moveIssueToType({ ticketId, type, column }), restore);
       }}
     >
       <KanbanBoard className="flex flex-col gap-2 px-2 pb-2 md:min-h-[calc(100dvh-106px)] md:flex-row md:overflow-x-auto">

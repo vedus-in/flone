@@ -50,6 +50,18 @@ const OPEN_ORDER = [
 ];
 const FINISHED_ORDER = [{ updatedAt: 'desc' as const }, { id: 'asc' as const }];
 
+/**
+ * How a Focus list reads: the arrangement first, then the default for a list
+ * nobody has dragged, where every `position` is still 0. Shared by the page, the
+ * drop that rearranges it and the MCP tool, so all three see the same list.
+ */
+export const FOCUS_ORDER = [
+  { position: 'asc' },
+  { ticket: { priority: 'desc' } },
+  { ticket: { updatedAt: 'desc' } },
+  { id: 'asc' },
+] satisfies Prisma.ChallengePickOrderByWithRelationInput[];
+
 function selectFor(userId: string) {
   return {
     ...ISSUE_SELECT,
@@ -96,14 +108,7 @@ export async function loadOrgIssues(ctx: OrgScope, view: IssueView): Promise<Org
     const [picks, count] = await Promise.all([
       prisma.challengePick.findMany({
         where: picked,
-        // The arrangement first, then the default for a list nobody has dragged:
-        // every `position` is 0 until the first drop.
-        orderBy: [
-          { position: 'asc' },
-          { ticket: { priority: 'desc' } },
-          { ticket: { updatedAt: 'desc' } },
-          { id: 'asc' },
-        ],
+        orderBy: FOCUS_ORDER,
         take: OPEN_LIMIT,
         select: { ticket: { select } },
       }),

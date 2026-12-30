@@ -6,8 +6,31 @@
  */
 
 /**
- * The `ChallengePick.position` writes a drop implies, one per card the board
- * showed, read top-left to bottom-right.
+ * The whole saved list with one card moved to where it was dropped.
+ *
+ * `column` is what the board shows of the column it landed in, which a filter
+ * can make a small part of what is there. So the drop is read as "right after
+ * this card" (or right before the next one, at the top), and every other card,
+ * shown or hidden, keeps its place.
+ */
+export function placeDropped(
+  saved: readonly string[],
+  column: readonly string[],
+  moved: string,
+): string[] {
+  const at = column.indexOf(moved);
+  const rest = saved.filter((ticketId) => ticketId !== moved);
+  if (at < 0 || rest.length === saved.length) return [...saved];
+
+  const above = rest.indexOf(column[at - 1]);
+  const below = rest.indexOf(column[at + 1]);
+  // Alone in its column, there is nothing for it to be before or after.
+  if (above < 0 && below < 0) return [...saved];
+  return rest.toSpliced(above < 0 ? below : above + 1, 0, moved);
+}
+
+/**
+ * The `ChallengePick.position` writes that number a list from the top.
  *
  * Each pair is numbered from its index BEFORE the sort, so writing the rows in
  * id order changes only which order they are LOCKED in -- never the number each

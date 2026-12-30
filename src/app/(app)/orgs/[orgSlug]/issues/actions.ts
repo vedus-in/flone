@@ -17,7 +17,7 @@
  * would start to disagree.
  */
 
-import { WorkflowStateType } from '@prisma/client';
+import { Prisma, WorkflowStateType } from '@prisma/client';
 import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 
@@ -32,8 +32,9 @@ import {
 } from '@/lib/authz';
 import { INVALID_INPUT, fieldErrorsOf } from '@/lib/action-input';
 import { prisma } from '@/lib/db';
-import { positionWrites } from '@/lib/focus';
+import { placeDropped, positionWrites } from '@/lib/focus';
 import { isOpen } from '@/lib/model';
+import { FOCUS_ORDER } from '@/lib/org-issues';
 import { fail, ok, type ActionResult } from '@/lib/result';
 import { STATE_ORDER, cuid, slugSchema } from '@/lib/validation';
 
@@ -48,27 +49,45 @@ const NO_STATE = "That issue's project has no status matching this column.";
 
 const ticketOnly = z.object({ ticketId: cuid });
 
-/** Issues in the order they now read. Bounded like any other client array. */
-const order = z.array(cuid).max(500);
+/**
+ * The column a card was dropped in, as it now reads. Bounded like any other
+ * client array.
+ */
+const column = z.array(cuid).max(500);
 
 /**
- * Persist the arrangement of the caller's OWN Focus list.
+ * Persist a drop on the caller's OWN Focus list.
  *
  * `ChallengePick.position` is dense across the whole list rather than per
- * column: the client sends every card it can see, read top-left to
- * bottom-right, so one renumbering settles both the order within a column and
- * where a card landed after changing column.
+ * column, and the board may be filtered, so the drop is worked into the saved
+ * list instead of renumbering from the cards that happened to be on screen.
  *
- * Every write is scoped to the session user, so an id the caller does not own
- * matches no row and reorders nothing. That is the whole authorization here.
+ * Every read and write is scoped to the session user, so an id the caller does
+ * not own matches no row and reorders nothing.
  */
-async function writeOrder(userId: string, ticketIds: string[]): Promise<void> {
-  if (ticketIds.length === 0) return;
+async function saveDrop(
+  userId: string,
+  organizationId: string,
+  drop: { ticketId: string; column: string[] },
+): Promise<void> {
+  const where: Prisma.ChallengePickWhereInput = {
+    userId,
+    ticket: { project: visibleProject(userId, { organizationId }) },
+  };
+  const saved = await prisma.challengePick.findMany({
+    where,
+    orderBy: FOCUS_ORDER,
+    select: { ticketId: true, position: true },
+  });
+  const before = new Map(saved.map((pick) => [pick.ticketId, pick.position]));
+  const after = placeDropped([...before.keys()], drop.column, drop.ticketId);
 
   await prisma.$transaction(
-    positionWrites(ticketIds).map(({ ticketId, position }) =>
-      prisma.challengePick.updateMany({ where: { userId, ticketId }, data: { position } }),
-    ),
+    positionWrites(after)
+      .filter(({ ticketId, position }) => before.get(ticketId) !== position)
+      .map(({ ticketId, position }) =>
+        prisma.challengePick.updateMany({ where: { ...where, ticketId }, data: { position } }),
+      ),
   );
 }
 
@@ -153,7 +172,7 @@ export async function clearFinishedFocus(input: { orgSlug: string }): Promise<Ac
   });
 }
 
-const reorderSchema = z.object({ ticketIds: order.min(1) });
+const reorderSchema = z.object({ ticketId: cuid, column });
 
 /**
  * Rearrange the Focus board without touching a single issue.
@@ -163,18 +182,19 @@ const reorderSchema = z.object({ ticketIds: order.min(1) });
  * writing the column's first one on a reorder would quietly collapse "In
  * Review" into "In Progress".
  */
-export async function reorderFocus(input: { ticketIds: string[] }): Promise<ActionResult> {
+export async function reorderFocus(input: {
+  ticketId: string;
+  column: string[];
+}): Promise<ActionResult> {
   return runAction(async () => {
     const user = await requireUser();
 
     const parsed = reorderSchema.safeParse(input);
     if (!parsed.success) return fail(INVALID_INPUT, fieldErrorsOf(parsed.error));
 
-    // Solely to name the organization to revalidate. The reorder itself is
-    // scoped to the session user, so this cannot reach another person's list.
-    const ctx = await requireTicket(parsed.data.ticketIds[0]);
+    const ctx = await requireTicket(parsed.data.ticketId);
 
-    await writeOrder(user.id, parsed.data.ticketIds);
+    await saveDrop(user.id, ctx.org.id, parsed.data);
 
     revalidatePath(orgIssuesPath(ctx.org));
     return ok();
@@ -189,7 +209,7 @@ const moveSchema = z.object({
   ticketId: cuid,
   type: z.nativeEnum(WorkflowStateType),
   /** Only the Focus board sends one: it is the only one with an order to keep. */
-  order: order.optional(),
+  column: column.optional(),
 });
 
 /**
@@ -201,7 +221,7 @@ const moveSchema = z.object({
 export async function moveIssueToType(input: {
   ticketId: string;
   type: WorkflowStateType;
-  order?: string[];
+  column?: string[];
 }): Promise<ActionResult> {
   return runAction(async () => {
     const user = await requireUser();
@@ -228,7 +248,9 @@ export async function moveIssueToType(input: {
     const result = await setIssueState({ ticketId: ctx.ticket.id, stateId: state.id });
     if (!result.ok) return result;
 
-    await writeOrder(user.id, parsed.data.order ?? []);
+    if (parsed.data.column) {
+      await saveDrop(user.id, ctx.org.id, { ticketId: ctx.ticket.id, column: parsed.data.column });
+    }
     return ok();
   });
 }

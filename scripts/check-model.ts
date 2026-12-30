@@ -80,7 +80,7 @@ import {
   isoWeekday,
   DAY_MS,
 } from '../src/lib/cycle-math.ts';
-import { positionWrites } from '../src/lib/focus.ts';
+import { placeDropped, positionWrites } from '../src/lib/focus.ts';
 import {
   VIEW_TABS,
   VIEW_TAB_TYPES,
@@ -500,6 +500,21 @@ ok('a reorder numbers by arrangement and writes in id order', () => {
     ['a=1', 'b=2', 'c=0'],
   );
   assert.deepEqual(positionWrites([]), []);
+});
+
+ok('a drop moves one card, and nothing the board was not showing', () => {
+  const saved = ['a', 'hidden1', 'b', 'hidden2', 'c'];
+  // The filtered column showed a, b, c. Renumbering from those three alone would
+  // have thrown both hidden cards out of place.
+  const drop = (column: string[], moved: string) => placeDropped(saved, column, moved).join(' ');
+  assert.equal(drop(['b', 'a', 'c'], 'a'), 'hidden1 b a hidden2 c');
+  assert.equal(drop(['b', 'c', 'a'], 'a'), 'hidden1 b hidden2 c a');
+  assert.equal(drop(['c', 'a', 'b'], 'c'), 'c a hidden1 b hidden2');
+  // The card above has been unstarred since: the one below still places it.
+  assert.equal(drop(['gone', 'c', 'b'], 'c'), 'a hidden1 c b hidden2');
+  // Alone in its new column, or no longer on the list itself, nothing moves.
+  assert.equal(drop(['b'], 'b'), saved.join(' '));
+  assert.equal(drop(['a', 'gone', 'b'], 'gone'), saved.join(' '));
 });
 
 console.log('\nschedule wall clocks');

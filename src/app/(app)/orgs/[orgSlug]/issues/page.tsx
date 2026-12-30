@@ -305,7 +305,13 @@ export default async function OrgIssuesPage({
             </EmptyState>
           )
         ) : view.layout === 'board' ? (
-          <IssuesBoard rows={rows} types={boardTypes} arrangeable={view.tab === 'focus'} />
+          <IssuesBoard
+            // Its columns are state, so a tab with other columns is another board.
+            key={boardTypes.join()}
+            rows={rows}
+            types={boardTypes}
+            arrangeable={view.tab === 'focus'}
+          />
         ) : (
           <div className="pb-6">
             <IssuesList rows={rows} grouping={view.grouping} hideProject={Boolean(view.projectId)} />
