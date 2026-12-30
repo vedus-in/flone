@@ -1,8 +1,9 @@
 import 'server-only';
 
-import { Prisma, type Role } from '@prisma/client';
+import { Prisma, Role } from '@prisma/client';
 
 import { describeActivity } from '@/lib/agent-text';
+import { AuthzError } from '@/lib/authz';
 import { prisma } from '@/lib/db';
 import type { SessionRecord } from '@/lib/session';
 import { AGENT_EMAIL_SUFFIX, randomSlugSuffix, slugify } from '@/lib/validation';
@@ -11,14 +12,21 @@ import { AGENT_EMAIL_SUFFIX, randomSlugSuffix, slugify } from '@/lib/validation'
  * Agents: named workers a person owns, so work done over MCP is credited to
  * whoever did it. See `User.agentId` in the schema for what one is.
  *
- * Nothing here checks who is asking. `ownerId` and `organizationId` must come
- * from a context the caller has already authorized.
+ * `ownerId` and `organizationId` must come from a context the caller has already
+ * authorized.
  */
 
 const ID_ATTEMPTS = 5;
 /** Leaves room for the dash and suffix, and keeps the id short enough to type. */
 const ID_STEM = 24;
 
+/**
+ * Creates an agent and returns its id.
+ *
+ * The owner's role is read again under the lock `changeMemberRole` and
+ * `removeMember` take. Demoting or removing somebody does the same to the agents
+ * they have, and one created in that instant would be missed and keep its role.
+ */
 export async function insertAgent(input: {
   ownerId: string;
   organizationId: string;
@@ -32,15 +40,25 @@ export async function insertAgent(input: {
   for (let attempt = 1; ; attempt += 1) {
     const agentId = `${stem}-${randomSlugSuffix()}`;
     try {
-      await prisma.user.create({
-        data: {
-          agentId,
-          agentOwnerId: input.ownerId,
-          name: input.name,
-          email: `${agentId}${AGENT_EMAIL_SUFFIX}`,
-          memberships: { create: { organizationId: input.organizationId, role: input.role } },
-        },
-        select: { id: true },
+      await prisma.$transaction(async (tx) => {
+        await tx.$executeRaw`SELECT id FROM "Organization" WHERE id = ${input.organizationId} FOR UPDATE`;
+        const owner = await tx.membership.findFirst({
+          where: { organizationId: input.organizationId, userId: input.ownerId },
+          select: { role: true },
+        });
+        if (!owner || (owner.role === Role.MEMBER && input.role !== Role.MEMBER)) {
+          throw new AuthzError('FORBIDDEN');
+        }
+        await tx.user.create({
+          data: {
+            agentId,
+            agentOwnerId: input.ownerId,
+            name: input.name,
+            email: `${agentId}${AGENT_EMAIL_SUFFIX}`,
+            memberships: { create: { organizationId: input.organizationId, role: input.role } },
+          },
+          select: { id: true },
+        });
       });
       return agentId;
     } catch (e) {
@@ -62,8 +80,6 @@ export async function sessionForAgent(
   owner: SessionRecord,
   agentId: string,
 ): Promise<ActingAgent | null> {
-  // `removeMember` takes a person's agents out with them. Asked again here, so an
-  // agent created in that same instant is not left working without its owner.
   const shared: Prisma.MembershipWhereInput = {
     organization: { memberships: { some: { userId: owner.user.id } } },
   };
@@ -83,9 +99,6 @@ export async function sessionForAgent(
   return { session: { ...owner, user }, organizationId: memberships[0].organizationId };
 }
 
-/** Older than this and nobody is going to act on it. */
-const KEEP_MS = 90 * 24 * 60 * 60 * 1000;
-
 /**
  * Tells the owner what their agent just did.
  *
@@ -97,21 +110,24 @@ export async function recordActivity(
   tool: string,
   args: Record<string, unknown>,
   output: unknown,
+  projectId: string | null,
 ): Promise<void> {
   const userId = agent.session.user.agentOwnerId;
   if (!userId) return;
   try {
+    // Gone when deleting it is what the agent did.
+    const project = projectId
+      ? await prisma.project.findUnique({ where: { id: projectId }, select: { id: true } })
+      : null;
     await prisma.notification.create({
       data: {
         userId,
         actorId: agent.session.user.id,
         organizationId: agent.organizationId,
+        projectId: project?.id,
         ...describeActivity(tool, args, output),
       },
       select: { id: true },
-    });
-    await prisma.notification.deleteMany({
-      where: { userId, createdAt: { lt: new Date(Date.now() - KEEP_MS) } },
     });
   } catch {
     // Never the arguments: a comment body is in there.

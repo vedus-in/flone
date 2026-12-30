@@ -34,7 +34,7 @@ Bun.plugin({
   },
 });
 
-const { ACTIVITY, describeActivity, groupByIssue } = await import('../src/lib/agent-text.ts');
+const { ACTIVITY, describeActivity } = await import('../src/lib/agent-text.ts');
 
 let passed = 0;
 async function check(label: string, run: () => void | Promise<void>): Promise<void> {
@@ -93,21 +93,6 @@ await check('a comment carries its opening, and only a path here is a link', () 
   assert.equal(describeActivity('create_board', {}, { url: '/orgs/a' }).url, '/orgs/a');
 });
 
-await check('one row per issue, latest first, counting what is unread', () => {
-  const row = (id: string, ticketId: string | null, unread: boolean) => ({ id, ticketId, unread });
-  const rows = [
-    row('5', 'a', true),
-    row('4', null, true),
-    row('3', 'b', false),
-    row('2', 'a', true),
-    row('1', 'a', false),
-  ];
-  assert.deepEqual(
-    groupByIssue(rows).map(({ latest, unread }) => [latest.id, unread]),
-    [['5', 2], ['4', 1], ['3', 0]],
-  );
-});
-
 /* -------------------------------------------------------------------------- */
 /* Who it is and what it reaches -- skipped without a database                 */
 /* -------------------------------------------------------------------------- */
@@ -123,8 +108,8 @@ async function databaseChecks(): Promise<boolean> {
 
   const { insertAgent, recordActivity, sessionForAgent } = await import('../src/lib/agents.ts');
   const { canSeeProject } = await import('../src/lib/authz.ts');
-  const { countUnread, loadInbox } = await import('../src/lib/inbox.ts');
-  const { readSession, runAs } = await import('../src/lib/session.ts');
+  const { countUnread, loadInbox, markRead, pruneInbox } = await import('../src/lib/inbox.ts');
+  const { noteProject, readSession, runAs } = await import('../src/lib/session.ts');
 
   const run = `check-agents-${Date.now()}`;
   const person = (name: string) =>
@@ -184,11 +169,27 @@ async function databaseChecks(): Promise<boolean> {
     });
 
     await check('acting as an agent changes who is asking, for that call only', async () => {
-      const other = runAs(bossAgent.session, readSession);
-      const inside = await runAs(adaAgent.session, readSession);
-      assert.equal(inside?.user.id, adaAgent.id);
-      assert.equal(inside?.user.agentOwnerId, ada.id);
-      assert.equal((await other)?.user.id, bossAgent.id);
+      // Both calls are open at once, and each asks only after the other started.
+      let release = () => {};
+      const bothStarted = new Promise<void>((resolve) => (release = resolve));
+      const call = (agent: typeof adaAgent, projectId: string) =>
+        runAs(agent.session, async () => {
+          await bothStarted;
+          noteProject(projectId);
+          return (await readSession())?.user;
+        });
+      const calls = Promise.all([call(bossAgent, 'one'), call(adaAgent, 'two')]);
+      release();
+      const [first, second] = await calls;
+      assert.deepEqual([first.output?.id, first.projectId], [bossAgent.id, 'one']);
+      assert.deepEqual([second.output?.id, second.projectId], [adaAgent.id, 'two']);
+      assert.equal(second.output?.agentOwnerId, ada.id);
+    });
+
+    await check('nobody gets an agent with a higher role than their own', async () => {
+      const admin = { organizationId: org.id, name: 'Admin', role: 'ADMIN' } as const;
+      await assert.rejects(insertAgent({ ...admin, ownerId: ada.id }), { kind: 'FORBIDDEN' });
+      await insertAgent({ ...admin, ownerId: boss.id });
     });
 
     await check('an agent sees a private project exactly when its owner does', async () => {
@@ -208,32 +209,50 @@ async function databaseChecks(): Promise<boolean> {
       const state = await prisma.workflowState.create({
         data: { projectId: project.id, name: 'Todo', type: 'UNSTARTED', position: 1, color: 'neutral' },
       });
-      const ticket = await prisma.ticket.create({
-        data: {
-          projectId: project.id,
-          stateId: state.id,
-          number: 1,
-          title: 'Quiet',
-          position: 1,
-          createdById: boss.id,
-        },
-      });
-      const comment = (agent: typeof adaAgent) =>
-        recordActivity(agent, 'create_comment', { body: 'hello' }, { ticketId: ticket.id });
-      await comment(bossAgent);
-      await comment(bossAgent);
-      await comment(adaAgent);
+      const issue = (number: number) =>
+        prisma.ticket.create({
+          data: {
+            projectId: project.id,
+            stateId: state.id,
+            number,
+            title: `Issue ${number}`,
+            position: number,
+            createdById: boss.id,
+          },
+        });
+      const [quiet, busy] = [await issue(1), await issue(2)];
+      const comment = (agent: typeof adaAgent, ticket: typeof quiet) =>
+        recordActivity(agent, 'create_comment', { body: 'hello' }, { ticketId: ticket.id }, project.id);
 
-      const [item] = await loadInbox(boss.id);
-      assert.equal(item.agent, 'Builder');
-      assert.equal(item.issueKey, 'SEC-1');
-      assert.equal(item.body, 'hello');
-      assert.equal(item.unread, 2);
-      assert.equal(await countUnread(boss.id), 2);
-
-      assert.equal(await prisma.notification.count({ where: { userId: ada.id } }), 1);
+      await comment(adaAgent, quiet);
+      await recordActivity(adaAgent, 'create_document', { title: 'Plan' }, {}, project.id);
+      assert.equal(await prisma.notification.count({ where: { userId: ada.id } }), 2);
       assert.equal(await countUnread(ada.id), 0);
       assert.deepEqual(await loadInbox(ada.id), []);
+
+      await comment(bossAgent, quiet);
+      for (let n = 0; n < 3; n += 1) await comment(bossAgent, busy);
+      const rows = (await loadInbox(boss.id)).map((row) => [row.agent, row.issueKey, row.unread]);
+      assert.deepEqual(rows, [['Builder', 'SEC-2', 3], ['Builder', 'SEC-1', 1]]);
+
+      // What arrives after the reader was shown a row is not read along with it.
+      const [shown] = await loadInbox(boss.id);
+      await comment(bossAgent, busy);
+      await markRead(ada.id, shown.id);
+      assert.equal(await countUnread(boss.id), 5);
+      await markRead(boss.id, shown.id);
+      assert.equal(await countUnread(boss.id), 2);
+      await markRead(boss.id);
+      assert.equal(await countUnread(boss.id), 0);
+
+      await prisma.notification.updateMany({
+        where: { userId: boss.id },
+        data: { readAt: null, createdAt: new Date(Date.now() - 91 * 86_400_000) },
+      });
+      assert.equal(await countUnread(boss.id), 0);
+      assert.deepEqual(await loadInbox(boss.id), []);
+      await pruneInbox();
+      assert.equal(await prisma.notification.count({ where: { userId: boss.id } }), 0);
     });
 
     await check('an agent stops working once it, or its owner, is removed', async () => {

@@ -79,6 +79,7 @@ export default async function AgentsPage({ params }: { params: Promise<{ orgSlug
               return (
                 <div
                   key={id}
+                  id={user.agentId ?? undefined}
                   className="flex flex-col rounded-lg border border-secondary bg-secondary_subtle"
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 sm:flex-nowrap">

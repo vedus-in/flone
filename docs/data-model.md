@@ -1,8 +1,8 @@
 # Data model
 
 - **User** — email (unique, lowercased), name, password hash, `emailVerified` timestamp, and three notification switches.
-  - **Agent** — also a `User` row, with an `agentId` (unique) and an `agentOwnerId`. It has no password, no session and an address nothing is ever sent to, so it cannot sign in; its owner's token acts for it. Being a user is what lets it be an assignee, an author and a member with a role. It belongs to one organization and is deleted with it.
-  - **Notification** — one thing an agent did, for its owner: who, a sentence, the issue if there is one, and `readAt`. Kept for 90 days, and read back only while the owner can still see the project.
+  - **Agent** — also a `User` row, with an `agentId` (unique) and an `agentOwnerId`. It has no password, no session and an address nothing is ever sent to, so it cannot sign in; its owner's token acts for it. Being a user is what lets it be an assignee, an author and a member with a role. It belongs to one organization and is deleted with it. One removed earlier keeps its row, because its name is on the issues and comments it wrote.
+  - **Notification** — one thing an agent did, for its owner: who, a sentence, the project and issue if there is one, and `readAt`. Shown only while the owner can still see the project, and for 90 days; the scheduler that runs recurring tickets deletes it after that.
   - **Session** — SHA-256 token hash (unique), expiry. Deleted with the user.
   - **EmailToken** — SHA-256 token hash (unique), purpose (`EMAIL_VERIFY`, `PASSWORD_RESET`, `INVITE`), the address it was issued to, expiry, and `usedAt`. An `INVITE` also carries the organization and the role it grants, and has no user until it is accepted. Deleted with the user or the organization.
 - **Organization** — name, unique slug. The tenant boundary; deleting it cascades to everything below.

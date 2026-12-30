@@ -9,7 +9,7 @@
  * asks for it with an event.
  */
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { Dialog, Modal, ModalOverlay } from 'react-aria-components';
@@ -32,8 +32,8 @@ async function fetchInbox(items: boolean): Promise<{ unread: number; items?: Inb
 }
 
 /**
- * The unread count. Starts from what the server rendered, then follows along:
- * every minute while the tab is on screen, and again on coming back to it.
+ * The unread count. Starts from what the server rendered, then follows along: on
+ * every page, every minute while the tab is on screen, and on coming back to it.
  */
 export function useUnread(initial: number): number {
   const [unread, setUnread] = useState(initial);
@@ -42,21 +42,25 @@ export function useUnread(initial: number): number {
   useEffect(() => setUnread(initial), [initial]);
 
   useEffect(() => {
-    let current = true;
+    // Only the newest answer counts: one asked for before something was read
+    // would put the badge back.
+    let latest = 0;
     const refresh = () => {
       if (document.visibilityState !== 'visible') return;
+      const asked = (latest += 1);
       fetchInbox(false).then(
-        (inbox) => current && setUnread(inbox.unread),
+        (inbox) => asked === latest && setUnread(inbox.unread),
         // Offline, or signed out in another tab. The last count stays up and
         // the next tick asks again.
         () => undefined,
       );
     };
+    refresh();
     const timer = window.setInterval(refresh, POLL_MS);
     document.addEventListener('visibilitychange', refresh);
     window.addEventListener(INBOX_CHANGED_EVENT, refresh);
     return () => {
-      current = false;
+      latest = -1;
       window.clearInterval(timer);
       document.removeEventListener('visibilitychange', refresh);
       window.removeEventListener(INBOX_CHANGED_EVENT, refresh);
@@ -92,16 +96,26 @@ export function InboxBell({ unread, onOpen }: { unread: number; onOpen: () => vo
   );
 }
 
-export function InboxPanel({ agentsHref }: { agentsHref: string | null }) {
+export function InboxPanel({
+  unread,
+  agentsHref,
+}: {
+  /** All of it, not only the rows listed here. */
+  unread: number;
+  agentsHref: string | null;
+}) {
   const [open, setOpen] = useState(false);
   const [items, setItems] = useState<InboxItem[] | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  const latest = useRef(0);
+
   const load = useCallback(() => {
+    const asked = (latest.current += 1);
     setError(null);
     fetchInbox(true).then(
-      (inbox) => setItems(inbox.items ?? []),
-      () => setError(LOAD_FAILED),
+      (inbox) => asked === latest.current && setItems(inbox.items ?? []),
+      () => asked === latest.current && setError(LOAD_FAILED),
     );
   }, []);
 
@@ -114,25 +128,15 @@ export function InboxPanel({ agentsHref }: { agentsHref: string | null }) {
     return () => window.removeEventListener(OPEN_INBOX_EVENT, show);
   }, [load]);
 
-  async function markRead(target: { id?: string; ticketId?: string }) {
-    const result = await markInboxRead(target);
+  async function markRead(id?: string) {
+    const result = await markInboxRead(id);
     if (!result.ok) {
       setError(result.error);
       return;
     }
-    setItems(
-      (current) =>
-        current?.map((item) =>
-          (target.id && item.id !== target.id) ||
-          (target.ticketId && item.ticketId !== target.ticketId)
-            ? item
-            : { ...item, unread: 0 },
-        ) ?? null,
-    );
+    load();
     window.dispatchEvent(new Event(INBOX_CHANGED_EVENT));
   }
-
-  const hasUnread = items?.some((item) => item.unread > 0) ?? false;
 
   return (
     <ModalOverlay
@@ -151,10 +155,10 @@ export function InboxPanel({ agentsHref }: { agentsHref: string | null }) {
         <Dialog aria-label="Inbox" className="flex max-h-[min(560px,80dvh)] flex-col outline-hidden">
           <div className="flex h-11 shrink-0 items-center justify-between gap-2 border-b border-secondary ps-4 pe-2">
             <h2 className="text-sm font-semibold text-primary">Inbox</h2>
-            {hasUnread ? (
+            {unread > 0 ? (
               <button
                 type="button"
-                onClick={() => void markRead({})}
+                onClick={() => void markRead()}
                 className="rounded-md px-2 py-1 text-xs font-medium text-tertiary transition-colors outline-focus-ring hover:bg-elevated_hover hover:text-primary focus-visible:outline-2"
               >
                 Mark all as read
@@ -194,9 +198,7 @@ export function InboxPanel({ agentsHref }: { agentsHref: string | null }) {
                     item={item}
                     onOpen={() => {
                       setOpen(false);
-                      if (item.unread > 0) {
-                        void markRead(item.ticketId ? { ticketId: item.ticketId } : { id: item.id });
-                      }
+                      if (item.unread > 0) void markRead(item.id);
                     }}
                   />
                 </li>
@@ -263,12 +265,17 @@ function InboxRow({ item, onOpen }: { item: InboxItem; onOpen: () => void }) {
   );
 }
 
-/** On the issue page: reading the issue is reading what was said about it. */
-export function MarkIssueRead({ ticketId }: { ticketId: string }) {
+/**
+ * On the issue page: reading the issue is reading what was said about it, up to
+ * `latestId`, the newest unread row there was when the page was rendered.
+ */
+export function MarkIssueRead({ latestId }: { latestId: string }) {
   useEffect(() => {
-    void markInboxRead({ ticketId }).then(() =>
-      window.dispatchEvent(new Event(INBOX_CHANGED_EVENT)),
-    );
-  }, [ticketId]);
+    void markInboxRead(latestId).then((result) => {
+      // Refused, it stays unread and the next visit tries again. Nothing on this
+      // page depends on it, so there is nothing to interrupt the reader with.
+      if (result.ok) window.dispatchEvent(new Event(INBOX_CHANGED_EVENT));
+    });
+  }, [latestId]);
   return null;
 }

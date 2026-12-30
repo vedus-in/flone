@@ -1243,27 +1243,17 @@ export const TOOLS: Tool[] = [
       const ctx = await requireOrgBySlug(requiredString(args, 'orgSlug'));
       const name = requiredString(args, 'name').trim();
       const role = optionalString(args, 'role');
-      must(
-        await createAgent(
-          null,
-          form({
-            orgSlug: ctx.org.slug,
-            name,
-            role: role ? enumOf(['ADMIN', 'MEMBER'] as const, 'role', role) : Role.MEMBER,
-          }),
-        ),
-      );
-
-      const created = await prisma.user.findFirst({
-        where: {
-          agentOwnerId: ctx.user.id,
+      const result = await createAgent(
+        null,
+        form({
+          orgSlug: ctx.org.slug,
           name,
-          memberships: { some: { organizationId: ctx.org.id } },
-        },
-        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-        select: { agentId: true },
-      });
-      const agentId = created?.agentId ?? null;
+          role: role ? enumOf(['ADMIN', 'MEMBER'] as const, 'role', role) : Role.MEMBER,
+        }),
+      );
+      must(result);
+      // The action answers with a link to the agent, which ends in its id.
+      const agentId = (result.ok && result.href?.split('#')[1]) || null;
       return {
         ok: true,
         agentId,
@@ -1370,7 +1360,10 @@ export const TOOLS: Tool[] = [
           }),
         ),
       );
-      return { ok: true, projectKey: tailOf(target), url: target };
+      const projectKey = tailOf(target);
+      // Read back so an agent's inbox row is filed under the new project.
+      if (projectKey) await requireProjectByKeyInOrg(orgSlug, projectKey);
+      return { ok: true, projectKey, url: target };
     },
   },
 

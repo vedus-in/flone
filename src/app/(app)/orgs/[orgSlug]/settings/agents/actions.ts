@@ -50,6 +50,6 @@ export async function createAgent(
     });
 
     revalidatePath(orgAgentsPath(ctx.org));
-    return ok(`Created. Its ID is ${agentId}.`);
+    return ok(`Created. Its ID is ${agentId}.`, `${orgAgentsPath(ctx.org)}#${agentId}`);
   });
 }

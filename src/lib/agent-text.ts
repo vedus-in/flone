@@ -140,24 +140,3 @@ export function describeActivity(tool: string, args: Values, output: unknown) {
     url: url && /^\/(?!\/)/.test(url) ? url : null,
   };
 }
-
-/* -------------------------------------------------------------------------- */
-/* The inbox                                                                   */
-/* -------------------------------------------------------------------------- */
-
-/**
- * One row per issue, showing the latest thing that happened to it. `rows` arrive
- * newest first. Anything that is not about an issue is a row of its own.
- */
-export function groupByIssue<T extends { id: string; ticketId: string | null; unread: boolean }>(
-  rows: readonly T[],
-): Array<{ latest: T; unread: number }> {
-  const groups = new Map<string, { latest: T; unread: number }>();
-  for (const row of rows) {
-    const key = row.ticketId ?? row.id;
-    const group = groups.get(key) ?? { latest: row, unread: 0 };
-    if (row.unread) group.unread += 1;
-    groups.set(key, group);
-  }
-  return [...groups.values()];
-}

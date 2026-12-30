@@ -1,10 +1,11 @@
 import { createHash, randomUUID, timingSafeEqual } from 'node:crypto';
 
+import { pruneInbox } from '@/lib/inbox';
 import { runDueRecurringTickets, type RecurringTickResult } from '@/lib/recurring';
 
 /**
- * The recurring-ticket scheduler's trigger. Point any cron at it, once a
- * minute:
+ * The scheduler's trigger: recurring tickets, and clearing out old inbox rows.
+ * Point any cron at it, once a minute:
  *
  *   curl -fsS -X POST -H "authorization: Bearer $CRON_SECRET" \
  *     https://your-app/api/cron/reminders
@@ -90,6 +91,9 @@ export async function POST(request: Request): Promise<Response> {
       `[cron] recurring claimed=${recurring.claimed} spawned=${recurring.spawned} mailed=${recurring.mailed}`,
     );
   }
+
+  // Housekeeping, and last: a failure here must not report the tickets as late.
+  await pruneInbox().catch(() => console.error('[cron] inbox not pruned'));
 
   return Response.json({ ok: true, recurring }, { headers: NO_STORE });
 }

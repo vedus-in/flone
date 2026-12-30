@@ -114,6 +114,7 @@ export default async function TicketPage({ params }: { params: Promise<TicketPar
         challengePicks: { where: { userId: ctx.user.id }, select: { id: true } },
         notifications: {
           where: { userId: ctx.user.id, readAt: null },
+          orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
           take: 1,
           select: { id: true },
         },
@@ -211,7 +212,7 @@ export default async function TicketPage({ params }: { params: Promise<TicketPar
 
   return (
     <>
-      {detail.notifications.length > 0 ? <MarkIssueRead ticketId={ctx.ticket.id} /> : null}
+      {detail.notifications[0] ? <MarkIssueRead latestId={detail.notifications[0].id} /> : null}
       <PageBar
         crumbHeading={false}
         crumbs={[

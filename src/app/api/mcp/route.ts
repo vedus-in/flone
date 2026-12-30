@@ -144,7 +144,12 @@ export async function POST(request: Request): Promise<Response> {
       if (agentArg !== undefined && agentArg !== null && typeof agentArg !== 'string') {
         return toolFailure(id, '"agent" must be a string.');
       }
-      const agentId = (agentArg || request.headers.get(AGENT_HEADER) || '').trim().toLowerCase();
+      // Blank is a mistake here, an id that never got filled in, and carrying on
+      // would sign the work with the person's name.
+      if (agentArg?.trim() === '') {
+        return toolFailure(id, '"agent" is empty. Pass an agent id, or leave it out to act as the person. Nothing was changed.');
+      }
+      const agentId = (agentArg ?? request.headers.get(AGENT_HEADER) ?? '').trim().toLowerCase();
 
       try {
         const agent = agentId ? await sessionForAgent(session, agentId) : null;
@@ -156,9 +161,12 @@ export async function POST(request: Request): Promise<Response> {
         }
 
         const run = () => tool.run(toolArgs);
-        const output = await (agent && !tool.personal ? runAs(agent.session, run) : run());
+        const { output, projectId } =
+          agent && !tool.personal
+            ? await runAs(agent.session, run)
+            : { output: await run(), projectId: null };
         if (agent && !tool.annotations?.readOnlyHint) {
-          await recordActivity(agent, tool.name, toolArgs, output);
+          await recordActivity(agent, tool.name, toolArgs, output, projectId);
         }
         return rpcResult(id, {
           content: [{ type: 'text', text: JSON.stringify(output, null, 2) }],

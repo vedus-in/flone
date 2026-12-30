@@ -699,7 +699,7 @@ export function AppShell({
         isAdmin={isAdmin}
       />
 
-      <InboxPanel agentsHref={activeOrg?.agentsHref ?? null} />
+      <InboxPanel unread={unread} agentsHref={activeOrg?.agentsHref ?? null} />
 
       {activeOrg ? (
         <IssueComposer

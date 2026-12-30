@@ -11,6 +11,7 @@ CREATE TABLE "Notification" (
     "userId" TEXT NOT NULL,
     "actorId" TEXT NOT NULL,
     "organizationId" TEXT NOT NULL,
+    "projectId" TEXT,
     "ticketId" TEXT,
     "text" TEXT NOT NULL,
     "body" TEXT,
@@ -29,7 +30,11 @@ CREATE INDEX "Notification_userId_createdAt_idx" ON "Notification"("userId", "cr
 
 CREATE INDEX "Notification_userId_readAt_idx" ON "Notification"("userId", "readAt");
 
+CREATE INDEX "Notification_projectId_idx" ON "Notification"("projectId");
+
 CREATE INDEX "Notification_ticketId_idx" ON "Notification"("ticketId");
+
+CREATE INDEX "Notification_createdAt_idx" ON "Notification"("createdAt");
 
 ALTER TABLE "User" ADD CONSTRAINT "User_agentOwnerId_fkey" FOREIGN KEY ("agentOwnerId") REFERENCES "User"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
@@ -38,5 +43,7 @@ ALTER TABLE "Notification" ADD CONSTRAINT "Notification_userId_fkey" FOREIGN KEY
 ALTER TABLE "Notification" ADD CONSTRAINT "Notification_actorId_fkey" FOREIGN KEY ("actorId") REFERENCES "User"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 ALTER TABLE "Notification" ADD CONSTRAINT "Notification_organizationId_fkey" FOREIGN KEY ("organizationId") REFERENCES "Organization"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+ALTER TABLE "Notification" ADD CONSTRAINT "Notification_projectId_fkey" FOREIGN KEY ("projectId") REFERENCES "Project"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 ALTER TABLE "Notification" ADD CONSTRAINT "Notification_ticketId_fkey" FOREIGN KEY ("ticketId") REFERENCES "Ticket"("id") ON DELETE CASCADE ON UPDATE CASCADE;

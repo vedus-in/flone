@@ -141,10 +141,10 @@ async function loadSession(): Promise<SessionRecord | null> {
 const readPresentedSession: () => Promise<SessionRecord | null> = cache(loadSession);
 
 /** Who the current call acts as, when that is not who presented the token. */
-const acting = new AsyncLocalStorage<SessionRecord>();
+const acting = new AsyncLocalStorage<{ session: SessionRecord; projectId: string | null }>();
 
 export async function readSession(): Promise<SessionRecord | null> {
-  return acting.getStore() ?? readPresentedSession();
+  return acting.getStore()?.session ?? readPresentedSession();
 }
 
 /**
@@ -154,9 +154,22 @@ export async function readSession(): Promise<SessionRecord | null> {
  * calling, so swapping the answer here is the whole feature. Nothing downstream
  * knows agents exist. `session` must come from `sessionForAgent`, which proves
  * the presented token belongs to the agent's owner.
+ *
+ * `projectId` is the project the call worked in, if it worked in one.
  */
-export function runAs<T>(session: SessionRecord, fn: () => Promise<T>): Promise<T> {
-  return acting.run(session, fn);
+export async function runAs<T>(
+  session: SessionRecord,
+  fn: () => Promise<T>,
+): Promise<{ output: T; projectId: string | null }> {
+  const call = { session, projectId: null };
+  const output = await acting.run(call, fn);
+  return { output, projectId: call.projectId };
+}
+
+/** Told by `@/lib/authz` of every project it lets a call into. */
+export function noteProject(projectId: string): void {
+  const call = acting.getStore();
+  if (call) call.projectId = projectId;
 }
 
 /* -------------------------------------------------------------------------- */

@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { notFound, redirect } from 'next/navigation';
 import { Prisma, ProjectAccess, Role, type WorkflowStateType } from '@prisma/client';
 import { prisma } from '@/lib/db';
-import { readSession, touchSessionCookie } from '@/lib/session';
+import { noteProject, readSession, touchSessionCookie } from '@/lib/session';
 import { ERRORS, type ActionResult } from '@/lib/result';
 
 /**
@@ -334,6 +334,8 @@ function toWorkspaceCtx(user: SessionUser, row: WorkspaceRow): WorkspaceCtx {
 }
 
 function toProjectCtx(user: SessionUser, row: ProjectRow): ProjectCtx {
+  // Every loader that reaches a project ends here.
+  noteProject(row.id);
   return {
     ...toWorkspaceCtx(user, row.workspace),
     project: {

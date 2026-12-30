@@ -17,6 +17,7 @@ import {
   requireRole,
   requireUser,
   runAction,
+  type SessionUser,
 } from '@/lib/authz';
 import { ERRORS, fail, ok, type ActionResult } from '@/lib/result';
 import {
@@ -53,6 +54,11 @@ const CONFIRM_MISMATCH = 'The name you typed does not match.';
 class LastOwnerError extends Error {}
 /** Same, for an agent about to outrank its owner. */
 class AgentOutranksError extends Error {}
+
+/** An agent counts as its owner here, or a person could get round this with one. */
+function isSelf(caller: SessionUser, userId: string): boolean {
+  return userId === caller.id || userId === caller.agentOwnerId;
+}
 
 function fieldMessages(error: z.ZodError): Record<string, string> {
   const out: Record<string, string> = {};
@@ -270,7 +276,7 @@ export async function changeMemberRole(
 
     // Nobody changes their own role -- that is how an OWNER accidentally locks
     // themselves out of their own organization.
-    if (target.userId === ctx.user.id) return fail(SELF_ROLE);
+    if (isSelf(ctx.user, target.userId)) return fail(SELF_ROLE);
     if (target.user.agentOwnerId && nextRole === Role.OWNER) return fail(AGENT_OWNER);
 
     // Only an OWNER may act on an OWNER row, or grant/revoke OWNER.
@@ -374,7 +380,7 @@ export async function removeMember(
 
     // `leaveOrganization` is cut (SPEC 7.7), so this is the only way a membership
     // disappears -- and it refuses to act on the caller's own row.
-    if (target.userId === ctx.user.id) return fail(SELF_REMOVE);
+    if (isSelf(ctx.user, target.userId)) return fail(SELF_REMOVE);
 
     if (target.role === Role.OWNER && ctx.role !== Role.OWNER) {
       throw new AuthzError('FORBIDDEN');

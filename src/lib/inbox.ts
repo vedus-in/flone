@@ -2,7 +2,6 @@ import 'server-only';
 
 import type { Prisma } from '@prisma/client';
 
-import { groupByIssue } from '@/lib/agent-text';
 import { ticketPath, visibleProject } from '@/lib/authz';
 import { prisma } from '@/lib/db';
 import { relativeTime } from '@/lib/relative-time';
@@ -10,8 +9,8 @@ import { relativeTime } from '@/lib/relative-time';
 /** What a person's agents have done, newest first, one row per issue. */
 
 export type InboxItem = {
+  /** The latest thing that happened. Reading it reads everything before it. */
   id: string;
-  ticketId: string | null;
   agent: string;
   text: string;
   body: string | null;
@@ -23,19 +22,32 @@ export type InboxItem = {
   unread: number;
 };
 
-/** Read before grouping, so a busy issue cannot push every other one out. */
-const ROWS = 300;
 const ITEMS = 50;
+
+/** Older than this and nobody is going to act on it. */
+const KEEP_MS = 90 * 24 * 60 * 60 * 1000;
+const cutoff = () => new Date(Date.now() - KEEP_MS);
+
+const NEWEST = [
+  { createdAt: 'desc' },
+  { id: 'desc' },
+] satisfies Prisma.NotificationOrderByWithRelationInput[];
 
 /**
  * Re-checked on every read rather than trusted from when the row was written: a
- * notification quotes an issue, and its reader may have lost access since.
+ * notification quotes an issue or names a document, and its reader may have lost
+ * access since. Only what happened to the organization itself has no project.
  */
 function readable(userId: string): Prisma.NotificationWhereInput {
   return {
     userId,
+    createdAt: { gte: cutoff() },
     organization: { memberships: { some: { userId } } },
-    OR: [{ ticketId: null }, { ticket: { project: visibleProject(userId) } }],
+    OR: [
+      { ticketId: null, projectId: null },
+      { ticketId: null, project: visibleProject(userId) },
+      { ticket: { project: visibleProject(userId) } },
+    ],
   };
 }
 
@@ -43,11 +55,64 @@ export function countUnread(userId: string): Promise<number> {
   return prisma.notification.count({ where: { ...readable(userId), readAt: null } });
 }
 
+/**
+ * Marks one row read along with everything before it on the same issue, or with no
+ * id the whole inbox. "Before it" because the id is the latest thing the reader
+ * was shown: an agent may have commented again while they were reading.
+ */
+export async function markRead(userId: string, id?: string): Promise<void> {
+  let shown: Prisma.NotificationWhereInput = {};
+  if (id !== undefined) {
+    const row = await prisma.notification.findFirst({
+      where: { ...readable(userId), id },
+      select: { ticketId: true, createdAt: true },
+    });
+    if (!row) return;
+    shown = row.ticketId
+      ? { ticketId: row.ticketId, createdAt: { lte: row.createdAt } }
+      : { id };
+  }
+  await prisma.notification.updateMany({
+    where: { AND: [readable(userId), { readAt: null }, shown] },
+    data: { readAt: new Date() },
+  });
+}
+
+/** Run by the scheduler. Reading already ignores these rows; this frees them. */
+export async function pruneInbox(): Promise<void> {
+  await prisma.notification.deleteMany({ where: { createdAt: { lt: cutoff() } } });
+}
+
+/** The rows the inbox shows: the latest on each issue, and everything else. */
+async function latestIds(userId: string): Promise<string[]> {
+  const where = readable(userId);
+  const select = { id: true, createdAt: true } as const;
+  // Grouped before it is limited, so a busy issue cannot push the others out.
+  const [onIssues, others] = await Promise.all([
+    prisma.notification.findMany({
+      where: { AND: [where, { ticketId: { not: null } }] },
+      distinct: ['ticketId'],
+      orderBy: NEWEST,
+      take: ITEMS,
+      select,
+    }),
+    prisma.notification.findMany({
+      where: { AND: [where, { ticketId: null }] },
+      orderBy: NEWEST,
+      take: ITEMS,
+      select,
+    }),
+  ]);
+  return [...onIssues, ...others]
+    .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
+    .slice(0, ITEMS)
+    .map((row) => row.id);
+}
+
 export async function loadInbox(userId: string): Promise<InboxItem[]> {
   const rows = await prisma.notification.findMany({
-    where: readable(userId),
-    orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-    take: ROWS,
+    where: { ...readable(userId), id: { in: await latestIds(userId) } },
+    orderBy: NEWEST,
     select: {
       id: true,
       ticketId: true,
@@ -76,29 +141,38 @@ export async function loadInbox(userId: string): Promise<InboxItem[]> {
     },
   });
 
+  const counts = await prisma.notification.groupBy({
+    by: ['ticketId'],
+    where: {
+      userId,
+      readAt: null,
+      createdAt: { gte: cutoff() },
+      ticketId: { in: rows.flatMap((row) => row.ticketId ?? []) },
+    },
+    _count: true,
+  });
+  const unreadOn = new Map(counts.map((row) => [row.ticketId, row._count]));
+
   const now = new Date();
-  return groupByIssue(rows.map((row) => ({ ...row, unread: row.readAt === null })))
-    .slice(0, ITEMS)
-    .map(({ latest, unread }) => {
-      const project = latest.ticket?.project;
-      return {
-        id: latest.id,
-        ticketId: latest.ticketId,
-        agent: latest.actor.name,
-        text: latest.text,
-        body: latest.body,
-        issueKey: project && latest.ticket ? `${project.key}-${latest.ticket.number}` : null,
-        issueTitle: latest.ticket?.title ?? null,
-        href:
-          project && latest.ticket
-            ? ticketPath(
-                project.organization,
-                { ...project, workspaceSlug: project.workspace.slug },
-                latest.ticket.number,
-              )
-            : latest.url,
-        age: relativeTime(latest.createdAt, now),
-        unread,
-      };
-    });
+  return rows.map((row) => {
+    const project = row.ticket?.project;
+    return {
+      id: row.id,
+      agent: row.actor.name,
+      text: row.text,
+      body: row.body,
+      issueKey: project && row.ticket ? `${project.key}-${row.ticket.number}` : null,
+      issueTitle: row.ticket?.title ?? null,
+      href:
+        project && row.ticket
+          ? ticketPath(
+              project.organization,
+              { ...project, workspaceSlug: project.workspace.slug },
+              row.ticket.number,
+            )
+          : row.url,
+      age: relativeTime(row.createdAt, now),
+      unread: row.ticketId ? (unreadOn.get(row.ticketId) ?? 0) : row.readAt ? 0 : 1,
+    };
+  });
 }
