@@ -30,6 +30,11 @@ filtering · activity feeds · websockets · realtime · drag-and-drop · admin 
 dark-mode toggle · i18n · analytics · markdown/rich text rendering · avatars · REST/JSON API ·
 route handlers (`route.ts`) · `middleware.ts` · tests beyond what is explicitly asked for.
 
+> **AMENDED 2026-12-30.** "In-app notifications" is narrowed: a person has an inbox of what their
+> own agents did, and nothing else goes in it. An agent is a `User` row with `agentId` and
+> `agentOwnerId`, acting through its owner's token; see `src/lib/agents.ts`. `/api/inbox` is one
+> more GET route, returning only the caller's own rows.
+>
 > **AMENDED 2026-12-29.** flone.run shows two plans and a beta sign-up, behind `FLONE_HOSTED`.
 > Billing itself stays out: nothing takes a payment, stores a plan or enforces a limit.
 >
