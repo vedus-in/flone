@@ -81,6 +81,8 @@ type UseImageAttachOptions = {
    */
   value?: string;
   onValueChange?: (next: string) => void;
+  /** Take no files for now, however they arrive. */
+  locked?: boolean;
 };
 
 export type ImageAttach = {
@@ -98,6 +100,8 @@ export type ImageAttach = {
   upload: (files: FileList | File[] | null) => void;
   /** True while at least one upload is in flight. */
   uploading: boolean;
+  /** True while the caller is not taking files. */
+  locked: boolean;
   error: string | null;
 };
 
@@ -106,6 +110,7 @@ export function useImageAttach({
   value,
   onValueChange,
   textareaRef,
+  locked = false,
 }: UseImageAttachOptions): ImageAttach {
   // The draft as of this render, kept in a ref so an upload that finishes in ten
   // seconds edits the text as it is THEN, not as it was when the paste happened.
@@ -186,7 +191,7 @@ export function useImageAttach({
    */
   function upload(files: FileList | File[] | null): void {
     const all = Array.from(files ?? []);
-    if (all.length === 0) return;
+    if (locked || all.length === 0) return;
 
     const accepted = all.filter((file) => validateUpload(file) === null);
     const rejected = all.filter((file) => validateUpload(file) !== null);
@@ -258,6 +263,7 @@ export function useImageAttach({
     },
     upload,
     uploading: inFlight > 0,
+    locked,
     error,
   };
 }
@@ -325,7 +331,7 @@ export function AttachImageButton({
           button says so in words, so the wait is not a mystery. */}
       <button
         type="button"
-        disabled={attach.uploading}
+        disabled={attach.uploading || attach.locked}
         onClick={() => inputRef.current?.click()}
         aria-label={label}
         title={`${label}: PNG, JPEG, GIF or WebP, up to 10 MB`}

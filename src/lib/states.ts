@@ -1,7 +1,7 @@
 import 'server-only';
 
 import { prisma } from '@/lib/db';
-import { DEFAULT_STATES } from '@/lib/model';
+import { DEFAULT_STATES, isOpen } from '@/lib/model';
 import { STATE_ORDER } from '@/lib/validation';
 
 /**
@@ -64,8 +64,10 @@ export async function listStates(projectId: string): Promise<ProjectState[]> {
 
 /**
  * The state a new issue lands in when nothing else says otherwise: the first
- * one that is not a backlog, falling back to the very first.
+ * one work can start from. A project is free to have none, or to list "Done"
+ * first, so it falls back to anything but a backlog and then to the very first.
  */
 export function defaultComposeState(states: ProjectState[]): ProjectState | null {
-  return states.find((state) => state.type !== 'BACKLOG') ?? states[0] ?? null;
+  const started = states.filter((state) => state.type !== 'BACKLOG');
+  return started.find((state) => isOpen(state.type)) ?? started[0] ?? states[0] ?? null;
 }

@@ -49,9 +49,13 @@ export function requestCompose(detail: ComposeDetail = {}): void {
   const elsewhere = detail.projectId !== undefined && detail.projectId !== pageDefaults.projectId;
   window.dispatchEvent(
     new CustomEvent<ComposeDetail>(COMPOSE_EVENT, {
-      // A board, a cycle or a state belongs to one project, so none of the page's
-      // defaults survive being asked for a different one.
-      detail: elsewhere ? detail : { ...pageDefaults, ...detail },
+      // A state, a board or a cycle belongs to one project, so those do not
+      // survive being asked for a different one. The rest still applies.
+      detail: {
+        ...pageDefaults,
+        ...(elsewhere ? { stateId: undefined, boardId: undefined, cycleId: undefined } : {}),
+        ...detail,
+      },
     }),
   );
 }
