@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { notFound, redirect } from 'next/navigation';
 import { Prisma, ProjectAccess, Role, type WorkflowStateType } from '@prisma/client';
 import { prisma } from '@/lib/db';
-import { readSession, touchSessionCookie } from '@/lib/session';
+import { noteProject, readSession, touchSessionCookie } from '@/lib/session';
 import { ERRORS, type ActionResult } from '@/lib/result';
 
 /**
@@ -42,7 +42,14 @@ import { ERRORS, type ActionResult } from '@/lib/result';
 /* Context shapes                                                              */
 /* -------------------------------------------------------------------------- */
 
-export type SessionUser = { id: string; email: string; name: string; sessionId: string };
+export type SessionUser = {
+  id: string;
+  email: string;
+  name: string;
+  sessionId: string;
+  /** The person an agent works for. Null when the caller is a person. */
+  agentOwnerId: string | null;
+};
 
 export type OrgRef = { id: string; name: string; slug: string };
 export type WorkspaceRef = { id: string; name: string; slug: string };
@@ -200,8 +207,14 @@ type ProjectScope = Omit<Prisma.ProjectWhereInput, 'organization' | 'OR'> & {
  *
  * `access: OPEN` is the default, so a project nobody has touched matches the
  * first branch and this predicate costs one more OR than the old one did.
+ *
+ * AN AGENT SEES WHAT ITS OWNER SEES, which is the last two branches: the same
+ * two questions, asked of whoever owns `userId`. It is never on a project's list
+ * itself, so there is nothing to grant twice and nothing left behind when its
+ * owner comes off the project. For a person both branches match nothing.
  */
 export function visibleProject(userId: string, scope: ProjectScope = {}): Prisma.ProjectWhereInput {
+  const ownerOf: Prisma.UserWhereInput = { agents: { some: { id: userId } } };
   return {
     ...scope,
     organization: { ...scope.organization, memberships: { some: { userId } } },
@@ -209,6 +222,8 @@ export function visibleProject(userId: string, scope: ProjectScope = {}): Prisma
       { access: ProjectAccess.OPEN },
       { members: { some: { userId } } },
       { organization: { memberships: { some: { userId, role: Role.OWNER } } } },
+      { members: { some: { user: ownerOf } } },
+      { organization: { memberships: { some: { role: Role.OWNER, user: ownerOf } } } },
     ],
   };
 }
@@ -319,6 +334,8 @@ function toWorkspaceCtx(user: SessionUser, row: WorkspaceRow): WorkspaceCtx {
 }
 
 function toProjectCtx(user: SessionUser, row: ProjectRow): ProjectCtx {
+  // Every loader that reaches a project ends here.
+  noteProject(row.id);
   return {
     ...toWorkspaceCtx(user, row.workspace),
     project: {
@@ -428,6 +445,7 @@ export async function requireUser(): Promise<SessionUser> {
     email: session.user.email,
     name: session.user.name,
     sessionId: session.sessionId,
+    agentOwnerId: session.user.agentOwnerId,
   };
 }
 
@@ -989,14 +1007,15 @@ export async function filterLabelsInProject(
 /**
  * MANDATORY before adding somebody to a project. NOT_FOUND if the candidate has
  * no Membership in this organization, so the form cannot be used to probe for
- * user ids across the tenant boundary.
+ * user ids across the tenant boundary. An agent is refused the same way: it
+ * follows its owner onto a project and is never on the list itself.
  */
 export async function assertOrgMember(
   organizationId: string,
   candidateUserId: string,
 ): Promise<void> {
   const membership = await prisma.membership.findFirst({
-    where: { organizationId, userId: candidateUserId },
+    where: { organizationId, userId: candidateUserId, user: { agentId: null } },
     select: { id: true },
   });
   if (!membership) throw new AuthzError('NOT_FOUND');
@@ -1010,7 +1029,7 @@ export async function requireMembershipInOrg(
   id: string;
   userId: string;
   role: Role;
-  user: { id: string; name: string; email: string };
+  user: { id: string; name: string; email: string; agentOwnerId: string | null };
 }> {
   const membership = await prisma.membership.findFirst({
     where: { id: membershipId, organizationId },
@@ -1018,7 +1037,7 @@ export async function requireMembershipInOrg(
       id: true,
       userId: true,
       role: true,
-      user: { select: { id: true, name: true, email: true } },
+      user: { select: { id: true, name: true, email: true, agentOwnerId: true } },
     },
   });
   if (!membership) throw new AuthzError('NOT_FOUND');
@@ -1080,6 +1099,11 @@ export function orgSettingsPath(org: OrgRef): string {
  */
 export function orgIssuesPath(org: OrgRef): string {
   return `${orgPath(org)}/issues`;
+}
+
+/** The organization's agents, and how to put one to work. */
+export function orgAgentsPath(org: OrgRef): string {
+  return `${orgSettingsPath(org)}/agents`;
 }
 
 /** Workspaces and projects: the one page where both are set up. */

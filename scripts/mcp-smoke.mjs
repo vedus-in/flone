@@ -27,13 +27,14 @@ if (!TOKEN) {
 
 let nextId = 0;
 
-async function rpc(method, params, { token = TOKEN } = {}) {
+async function rpc(method, params, { token = TOKEN, headers = {} } = {}) {
   const response = await fetch(ENDPOINT, {
     method: 'POST',
     headers: {
       'content-type': 'application/json',
       accept: 'application/json, text/event-stream',
       ...(token ? { authorization: `Bearer ${token}` } : {}),
+      ...headers,
     },
     body: JSON.stringify({ jsonrpc: '2.0', id: (nextId += 1), method, params }),
   });
@@ -42,8 +43,8 @@ async function rpc(method, params, { token = TOKEN } = {}) {
 }
 
 /** Unwraps a tools/call result; asserts it did not come back as an error. */
-async function call(name, args = {}) {
-  const { body } = await rpc('tools/call', { name, arguments: args });
+async function call(name, args = {}, options = {}) {
+  const { body } = await rpc('tools/call', { name, arguments: args }, options);
   assert.ok(body?.result, `${name}: ${JSON.stringify(body?.error ?? body)}`);
   const text = body.result.content?.[0]?.text ?? '';
   assert.equal(body.result.isError, undefined, `${name} failed: ${text}`);
@@ -112,6 +113,7 @@ const REQUIRED_TOOLS = [
   'admin_list_users',
   'admin_set_registration',
   'admin_set_user_admin',
+  'create_agent',
   'create_board',
   'create_comment',
   'create_label',
@@ -347,6 +349,42 @@ try {
   assert.equal(unfiled.board, null, 'an empty board removes the issue from every board');
   await call('move_ticket_to_board', { ticketId: ticket.ticketId, board: 'Spare' });
   step('move_ticket_to_board -> no board, and back');
+
+  /* -- agents -------------------------------------------------------------- */
+
+  const { agentId } = await call('create_agent', { orgSlug, name: 'Smoke Bot' });
+  assert.match(agentId, /^smoke-bot-/);
+  assert.equal((await call('whoami', { agent: agentId })).name, 'Smoke Bot');
+
+  const own = { ticketId: ticket.ticketId };
+  await call('update_ticket', { ...own, assignee: 'me', agent: agentId });
+  await call('create_comment', { ...own, body: 'by argument', agent: agentId });
+  await call('create_comment', { ...own, body: 'by header' }, { headers: { 'x-flone-agent': agentId } });
+  await call('create_comment', { ...own, body: 'by me' });
+
+  const signed = await call('get_ticket', own);
+  assert.equal(signed.assignee.name, 'Smoke Bot', 'assignee "me" is the agent');
+  assert.deepEqual(
+    signed.comments.map((row) => row.author),
+    ['Smoke Bot', 'Smoke Bot', me.name],
+    'a comment is signed by whoever made it',
+  );
+  const mine = await call('search_tickets', { assignee: 'me', agent: agentId });
+  assert.deepEqual(mine.tickets.map((row) => row.ref), [ticket.ref]);
+  step(`create_agent -> ${agentId}, signs its own work`);
+
+  const roster = await call('get_organization', { orgSlug });
+  assert.equal(roster.members.length, 1, 'an agent is not listed as a person');
+  assert.equal(roster.agents.length, 1);
+
+  const stranger = await tryCall('create_comment', { ...own, body: 'nobody', agent: 'no-such-agent' });
+  assert.equal(stranger.ok, false, 'an unknown agent must fail, not fall back to the person');
+  const blank = await tryCall('create_comment', { ...own, body: 'nobody', agent: '  ' });
+  assert.equal(blank.ok, false, 'a blank agent must fail too');
+  assert.equal((await call('get_ticket', own)).comments.length, 3, 'and neither left a comment');
+  const nested = await tryCall('delete_organization', { orgSlug, confirmName: orgName, agent: agentId });
+  assert.equal(nested.ok, false, 'an agent is never an owner');
+  step('an unknown agent is refused, and an agent cannot delete the organization');
 
   /* -- focus --------------------------------------------------------------- */
 

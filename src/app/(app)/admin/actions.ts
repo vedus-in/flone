@@ -138,8 +138,8 @@ export async function setUserAdmin(
         await tx.$executeRaw`SELECT id FROM "AppSetting" WHERE id = ${APP_SETTINGS_ID} FOR UPDATE`;
 
         // Re-read under the lock: anything read before it is a stale snapshot.
-        const current = await tx.user.findUnique({
-          where: { id: userId },
+        const current = await tx.user.findFirst({
+          where: { id: userId, agentId: null },
           select: { isAdmin: true },
         });
         if (!current) throw new AuthzError('NOT_FOUND');

@@ -347,12 +347,18 @@ export async function notifyNewComment(input: {
   projectId: string;
   actorId: string;
   actorName: string;
+  /** Whose agent is commenting, if it is one. */
+  actorOwnerId: string | null;
   body: string;
   issue: IssueContext;
 }): Promise<void> {
   // The thread: whoever filed it, whoever owns it, and everyone who has already
   // said something. Deduplication and the two standing rules happen in
   // `recipients`.
+  //
+  // An agent's owner is left out: they have everything it does in their inbox,
+  // and a working agent comments all day. A mention still reaches them, which is
+  // how an agent says that this one needs them.
   const [ticket, members] = await Promise.all([
     prisma.ticket.findUnique({
       where: { id: input.ticketId },
@@ -369,7 +375,9 @@ export async function notifyNewComment(input: {
   const [mentions, thread] = await Promise.all([
     recipients(mentionedIds(input.body, members), input.actorId, 'notifyComments', input.projectId),
     recipients(
-      [ticket.createdById, ticket.assigneeId, ...ticket.comments.map((c) => c.authorId)],
+      [ticket.createdById, ticket.assigneeId, ...ticket.comments.map((c) => c.authorId)].filter(
+        (id) => id !== input.actorOwnerId,
+      ),
       input.actorId,
       'notifyComments',
       input.projectId,

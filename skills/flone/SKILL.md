@@ -6,7 +6,7 @@ description: Read and update Flone boards, tickets and comments through the flon
 # Flone
 
 The `flone` MCP server exposes one person's boards. Every call acts as the
-owner of the token and can only reach organizations they belong to — there is no
+owner of the token, or as one of their agents (below), and can only reach organizations they belong to — there is no
 admin mode and no way to see another tenant.
 
 ## Setup
@@ -22,6 +22,16 @@ Get the token from the running app: account menu (bottom of the sidebar) →
 **MCP access** → *Create token*. It is shown once. If a tool returns
 "You are signed out", the token was revoked or has expired — mint a new one.
 
+## Acting as an agent
+
+If this project's `CLAUDE.md` or `AGENTS.md` gives a Flone agent id, pass it as
+`agent` on **every** call, reads included. The work is then signed by that agent
+and its owner is told about it. Without it, everything is signed by the person.
+
+- `"me"` is whoever is acting: `update_ticket` with `assignee: "me"` takes an issue, `search_tickets` with `assignee: "me"` lists what was given to you.
+- "You have no agent …" means the id is wrong. Say so rather than carrying on without it.
+- `create_agent` makes a new one, for an ADMIN or OWNER who asks. It returns the text to save in the project.
+
 ## Working with it
 
 Ids are opaque cuids and must never be guessed. Get them from a read first:
@@ -29,12 +39,12 @@ Ids are opaque cuids and must never be guessed. Get them from a read first:
 | Read | Gives you |
 | --- | --- |
 | `list_boards` | The whole tree: organizations → workspaces → projects → boards. Start here. |
-| `whoami` | Who the token belongs to. |
-| `get_organization` | Members with their `membershipId`, and the org's projects and boards. |
+| `whoami` | Who you are acting as. |
+| `get_organization` | Members and agents with their `membershipId`, and the org's projects and boards. |
 | `get_project` | A project's workflow states, labels, boards and cycles — the vocabulary every write below refers to by name. |
 | `get_board` | A board's issues, plus who can be assigned. |
 | `get_ticket` | One issue in full, with `commentId`s. |
-| `search_tickets` | Substring match on title and description across every project. |
+| `search_tickets` | Substring match on title and description across every project, or open issues by `assignee`. |
 
 Then act. Everything the web app can do is here:
 
@@ -50,7 +60,7 @@ Then act. Everything the web app can do is here:
 - **Saved views** — `list_views`, `create_view`, `delete_view`.
 - **Site admin** — `admin_list_users`, `admin_set_registration`, `admin_set_user_admin`. These govern the *instance*, not any organization, and only work for a site administrator.
 
-`update_ticket` takes any combination of title, description, `priority` (NONE/LOW/MEDIUM/HIGH/URGENT), `dueDate` (YYYY-MM-DD), `assignee` (member email), `board`, `cycle`, `labels` and `parent`. Omitted fields are untouched; an empty string clears the nullable ones, and `labels` REPLACES the whole set. Status is not here — it is `move_ticket`.
+`update_ticket` takes any combination of title, description, `priority` (NONE/LOW/MEDIUM/HIGH/URGENT), `dueDate` (YYYY-MM-DD), `assignee` (`"me"`, a member's email or an agent id), `board`, `cycle`, `labels` and `parent`. Omitted fields are untouched; an empty string clears the nullable ones, and `labels` REPLACES the whole set. Status is not here — it is `move_ticket`.
 
 ## Recurring tickets
 

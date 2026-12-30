@@ -195,9 +195,10 @@ export default async function ProjectSettingsPage({ params }: { params: Promise<
       _count: { _all: true },
     }),
     // The pool the access list picks from. Project membership is a narrowing of
-    // organization membership, so there is nobody else to offer.
+    // organization membership, so there is nobody else to offer. Agents are left
+    // out: each one sees whatever its owner does.
     prisma.membership.findMany({
-      where: { organizationId: ctx.org.id },
+      where: { organizationId: ctx.org.id, user: { agentId: null } },
       orderBy: [{ user: { name: 'asc' } }, { id: 'asc' }],
       select: { role: true, user: { select: { id: true, name: true, email: true } } },
     }),

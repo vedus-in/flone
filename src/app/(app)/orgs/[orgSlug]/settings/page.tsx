@@ -102,6 +102,8 @@ export default async function OrganizationSettingsPage({
     where: {
       organizationId: ctx.org.id,
       organization: { memberships: { some: { userId: ctx.user.id } } },
+      // People only. Agents have a page of their own beside this one.
+      user: { agentId: null },
     },
     select: {
       id: true,

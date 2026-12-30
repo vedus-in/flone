@@ -81,6 +81,7 @@ export async function createComment(
       projectId: ctx.project.id,
       actorId: user.id,
       actorName: user.name,
+      actorOwnerId: user.agentOwnerId,
       body: parsed.data.body,
       issue: {
         issueKey: `${ctx.project.key}-${ctx.ticket.number}`,

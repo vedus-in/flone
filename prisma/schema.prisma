@@ -115,7 +115,62 @@ model User {
   documents               Document[]        @relation("DocumentCreatedBy")
   projectMemberships      ProjectMember[]
 
+  /// AN AGENT IS A USER ROW, and these two columns are what make it one. Set on
+  /// an agent, null on a person. Being a user is the point: an agent can hold an
+  /// issue, write a comment and be mentioned with no second code path.
+  ///
+  /// It has no password and no confirmed address, so nothing can sign in as it
+  /// and nothing is ever mailed to it. The only way to act as one is over MCP,
+  /// with a token belonging to its OWNER and this id beside it. The id is a name,
+  /// not a credential: on its own it opens nothing, so it can sit in a repo.
+  ///
+  /// An agent belongs to one organization, through an ordinary `Membership`. It
+  /// holds no `ProjectMember` rows: it sees the projects its owner sees (see
+  /// `visibleProject`), so taking the owner off a project takes the agent off too.
+  agentId       String?        @unique
+  agentOwnerId  String?
+  agentOwner    User?          @relation("AgentOwner", fields: [agentOwnerId], references: [id], onDelete: SetNull)
+  agents        User[]         @relation("AgentOwner")
+  notifications Notification[] @relation("NotificationRecipient")
+  agentActivity Notification[] @relation("NotificationActor")
+
   @@index([isAdmin])
+  @@index([agentOwnerId])
+}
+
+/// One thing an agent did, for the person it belongs to. Written by the MCP
+/// route after a tool that changes something succeeds, so a new tool is covered
+/// without anybody remembering to call anything.
+model Notification {
+  id             String       @id @default(cuid())
+  userId         String
+  user           User         @relation("NotificationRecipient", fields: [userId], references: [id], onDelete: Cascade)
+  actorId        String
+  actor          User         @relation("NotificationActor", fields: [actorId], references: [id], onDelete: Cascade)
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  /// The project it happened in, so the reader's access is asked about again on
+  /// every read. Null for what happened to the organization itself.
+  projectId      String?
+  project        Project?     @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  /// Null when it is not about an issue, or the issue is what was deleted.
+  ticketId       String?
+  ticket         Ticket?      @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  /// What happened, read after the agent's name: "moved it to Done".
+  text           String
+  /// The start of the comment, when it was one.
+  body           String?
+  /// Where to go for anything that is not an issue. An issue's link is built when
+  /// it is read, so it survives the project moving to another workspace.
+  url            String?
+  readAt         DateTime?
+  createdAt      DateTime     @default(now())
+
+  @@index([userId, createdAt])
+  @@index([userId, readAt])
+  @@index([projectId])
+  @@index([ticketId])
+  @@index([createdAt])
 }
 
 /// Purpose of a one-time emailed link. Part of the `where` clause on every
@@ -201,6 +256,7 @@ model Organization {
   projects    Project[]
   emailTokens EmailToken[]
   reminders   Reminder[]
+  notifications Notification[]
 }
 
 /// A named grouping of Projects inside an Organization, and a URL segment:
@@ -302,6 +358,7 @@ model Project {
   recurringTickets RecurringTicket[]
   attachments Attachment[]
   documents  Document[]
+  notifications Notification[]
 
   @@unique([organizationId, key])
   @@index([workspaceId])
@@ -486,6 +543,7 @@ model Ticket {
   comments       Comment[]
   challengePicks ChallengePick[]
   attachments    Attachment[]
+  notifications  Notification[]
 
   @@unique([projectId, number])
   @@index([projectId, stateId, position])

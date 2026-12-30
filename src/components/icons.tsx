@@ -46,6 +46,10 @@ function make(paths: string[], { filled = false }: { filled?: boolean } = {}) {
 }
 
 export const IconSearch = make(['M7.25 12.5a5.25 5.25 0 1 0 0-10.5 5.25 5.25 0 0 0 0 10.5Z', 'm11 11 3 3']);
+export const IconBell = make([
+  'M4 6.5a4 4 0 0 1 8 0c0 3 1.25 4 1.25 4H2.75S4 9.5 4 6.5Z',
+  'M6.75 13a1.4 1.4 0 0 0 2.5 0',
+]);
 export const IconCompose = make([
   'M13.5 8.5V12a1.5 1.5 0 0 1-1.5 1.5H4A1.5 1.5 0 0 1 2.5 12V4A1.5 1.5 0 0 1 4 2.5h3.5',
   'M11.6 2.4a1.4 1.4 0 0 1 2 2L8.5 9.5 6 10l.5-2.5z',

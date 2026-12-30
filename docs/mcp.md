@@ -30,9 +30,28 @@ export FLONE_MCP_TOKEN=<your-token>
 
 Any other MCP client works the same way — point it at the endpoint with that one header.
 
+## Agents
+
+Without an agent, everything done over MCP is signed by you. To have it signed by whoever did the work, create an agent under **Settings → Agents**, one per codebase or role, and say which one is calling. Two ways, and the first wins if both are there:
+
+- **In the project's `CLAUDE.md` or `AGENTS.md`.** The Agents page has the text to paste. It tells the assistant to pass `agent: "<agent-id>"`, an argument every tool takes. Use this when one connection serves many projects.
+- **On the connection**, as a second header: `X-Flone-Agent: <agent-id>`. Use this when the connection belongs to one project.
+
+The two parts do different jobs. The **token** proves the call comes from you. The **agent id** only says which of your agents is working, so it is not a secret and can be committed. An id that is not one of yours fails the call and changes nothing; it never falls back to your name. So does a blank `agent` argument. A blank `X-Flone-Agent` header is different: it counts as no header, and the call is yours.
+
+As an agent:
+
+- `assignee: "me"` is the agent, in `update_ticket`, `create_ticket` and `search_tickets`.
+- It sees the projects you see, including private ones, and stops when you do.
+- Its role is `MEMBER` or `ADMIN`, never above yours. It cannot create organizations.
+- The Focus tools still use your list, since an agent has no list of its own.
+- What it changes goes to your inbox. You get an email only when it assigns you an issue or @mentions you.
+
+Removing an agent stops it at once. The issues and comments it wrote stay, under its name.
+
 ## Tools
 
-The whole application, 53 tools. Every one of them is the same Server Action the web UI submits, so the role matrix below is the app's, not a second implementation of it.
+The whole application, 54 tools. Every one of them is the same Server Action the web UI submits, so the role matrix below is the app's, not a second implementation of it.
 
 | Area | Tools | Who |
 | --- | --- | --- |
@@ -45,6 +64,7 @@ The whole application, 53 tools. Every one of them is the same Server Action the
 | Labels | `create_label`, `update_label`, `delete_label` | `ADMIN` or `OWNER` |
 | Organizations | `create_organization`, `rename_organization`, `delete_organization` | anyone may create; rename is `ADMIN`+, delete is `OWNER` |
 | Members | `add_member`, `set_member_role`, `remove_member` | `ADMIN` or `OWNER`; granting `OWNER` is `OWNER`-only |
+| Agents | `create_agent` | `ADMIN` or `OWNER`; change its role and remove it with the member tools |
 | Focus | `list_focus`, `add_focus`, `remove_focus` | your own list only |
 | Recurring tickets | `list_recurring_tickets`, `create_recurring_ticket`, `update_recurring_ticket`, `reschedule_recurring_ticket`, `set_recurring_ticket_paused`, `delete_recurring_ticket` | any member; delete is creator/`ADMIN`/`OWNER` |
 | Documents | `list_documents`, `get_document`, `create_document`, `update_document`, `move_document`, `set_document_shared`, `delete_document` | any member; sharing and delete are author/`ADMIN`/`OWNER`, and delete takes the whole subtree |

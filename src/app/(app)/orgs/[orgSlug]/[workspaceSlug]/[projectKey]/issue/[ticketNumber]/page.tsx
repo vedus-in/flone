@@ -22,6 +22,7 @@ import { ticketNumberSchema } from '@/lib/validation';
 import { relativeTime } from '@/lib/relative-time';
 import { loadWorkspace } from '@/lib/workspace';
 
+import { MarkIssueRead } from '../../../../../../inbox';
 import { CommentThread, type ActivityEvent, type CommentItem } from './comments';
 import { IssueMoreMenu } from './issue-more-menu';
 import { InlineDescription, InlineTitle, PropertiesPanel } from './properties';
@@ -111,6 +112,12 @@ export default async function TicketPage({ params }: { params: Promise<TicketPar
         labels: { orderBy: [{ name: 'asc' }], select: { id: true, name: true, color: true } },
         // The viewer's own star, and nobody else's.
         challengePicks: { where: { userId: ctx.user.id }, select: { id: true } },
+        notifications: {
+          where: { userId: ctx.user.id, readAt: null },
+          orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+          take: 1,
+          select: { id: true },
+        },
         comments: {
           orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
           select: {
@@ -119,7 +126,7 @@ export default async function TicketPage({ params }: { params: Promise<TicketPar
             createdAt: true,
             updatedAt: true,
             authorId: true,
-            author: { select: { id: true, name: true } },
+            author: { select: { id: true, name: true, agentId: true } },
           },
         },
       },
@@ -150,6 +157,7 @@ export default async function TicketPage({ params }: { params: Promise<TicketPar
     id: comment.id,
     body: comment.body,
     authorName: comment.author.name,
+    authorIsAgent: comment.author.agentId !== null,
     createdAtLabel: formatDateTime(comment.createdAt),
     createdAtRelative: relativeTime(comment.createdAt, now),
     createdAtIso: comment.createdAt.toISOString(),
@@ -204,6 +212,7 @@ export default async function TicketPage({ params }: { params: Promise<TicketPar
 
   return (
     <>
+      {detail.notifications[0] ? <MarkIssueRead latestId={detail.notifications[0].id} /> : null}
       <PageBar
         crumbHeading={false}
         crumbs={[
