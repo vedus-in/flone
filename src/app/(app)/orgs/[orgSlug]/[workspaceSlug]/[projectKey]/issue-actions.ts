@@ -289,7 +289,11 @@ export async function setIssueTask(input: TaskTick & { ticketId: string }): Prom
       description !== null &&
       (
         await prisma.ticket.updateMany({
-          where: { id: ctx.ticket.id, description: ctx.ticket.description },
+          where: {
+            id: ctx.ticket.id,
+            projectId: ctx.project.id,
+            description: ctx.ticket.description,
+          },
           data: { description },
         })
       ).count === 1;

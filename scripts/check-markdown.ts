@@ -37,7 +37,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 
 import { Prose } from '../src/components/ui';
-import { setTask } from '../src/lib/tasks';
+import { setTask, tickAt } from '../src/lib/tasks';
 
 const html = (markdown: string) => renderToStaticMarkup(createElement(Prose, null, markdown));
 const tickable = (markdown: string) =>
@@ -168,7 +168,7 @@ check('every rendered box is tickable, and ticks its own line', () => {
       assert.ok(label && text.endsWith(`] ${label}`), `${box} points at "${text}"`);
 
       const done = !box.includes('checked');
-      const next = setTask(body, { line, text, done });
+      const next = setTask(body, tickAt(body, line, done));
       const expected = body.split('\n');
       expected[line - 1] = text.replace(/\[[ xX]\]/, done ? '[x]' : '[ ]');
       assert.equal(next, expected.join('\n'));
@@ -179,25 +179,34 @@ check('every rendered box is tickable, and ticks its own line', () => {
 check('brackets that are not tasks are left alone', () => {
   const body = '```\n- [ ] in a code block\n```\n\n[ ] no bullet\n\n- [link](https://example.com)';
   assert.doesNotMatch(tickable(body), /<input/);
-  assert.equal(setTask(body, { line: 5, text: '[ ] no bullet', done: true }), null);
+  assert.equal(setTask(body, tickAt(body, 5, true)), null);
 });
 
-check('a tick follows its line when the body has moved', () => {
-  const moved = 'New intro\n\n- [ ] first\n- [ ] second';
+check('a tick finds its task when the body has changed around it', () => {
+  const tick = tickAt('- [ ] first\n- [ ] second', 2, true);
   assert.equal(
-    setTask(moved, { line: 2, text: '- [ ] second', done: true }),
-    'New intro\n\n- [ ] first\n- [x] second',
+    setTask('New intro\n\n- [x] first\n- [ ] second', tick),
+    'New intro\n\n- [x] first\n- [x] second',
   );
+  // Already ticked by someone else: still ticked. It sets, it does not flip.
+  assert.equal(setTask('- [ ] first\n- [x] second', tick), '- [ ] first\n- [x] second');
+  assert.equal(setTask('- [ ] first', tick), null);
 });
 
-check('a tick is repeatable, and never lands on a twin', () => {
-  const twins = '- [x] test\n- [ ] test';
-  // Already ticked by someone else: still ticked, and the other one untouched.
-  assert.equal(setTask(twins, { line: 1, text: '- [ ] test', done: true }), twins);
-  // Moved, and two lines could be the one that was meant.
-  assert.equal(setTask(`Intro\n\n${twins}`, { line: 1, text: '- [ ] test', done: true }), null);
-  // Gone.
-  assert.equal(setTask('- [ ] other', { line: 1, text: '- [ ] test', done: true }), null);
+check('a tick never lands on a twin', () => {
+  const second = tickAt('- [ ] test\n- [ ] test', 2, true);
+  // One line further down, the line number would now name the first of the two.
+  assert.equal(setTask('Intro\n- [ ] test\n- [ ] test', second), 'Intro\n- [ ] test\n- [x] test');
+  // One of them is gone, and nothing says which.
+  assert.equal(setTask('- [ ] test', second), null);
+  // The task is gone and only the example of it in a code block is left.
+  const example = '```\n- [ ] test\n```';
+  assert.equal(setTask(example, tickAt(`- [ ] test\n\n${example}`, 1, true)), null);
+});
+
+check('every live checkbox has a name', () => {
+  assert.match(tickable('- [ ] ![Deploy](/api/attachments/a)'), /aria-label="Deploy"/);
+  assert.match(tickable('- [ ] ![](/api/attachments/a)'), /aria-label="Task"/);
 });
 
 console.log(`check-markdown: ${passed} checks passed`);

@@ -243,13 +243,14 @@ export function InlineDescription({ ticketId, title, description }: InlineEditor
             // an edit request.
             if ((event.target as HTMLElement).closest('a, label')) return;
             if (!window.getSelection()?.isCollapsed) return;
+            if (ticks.pending) return;
             setEditing(true);
           }}
           onChange={ticks.onChange}
           onKeyDown={(event) => {
             if ((event.key === 'Enter' || event.key === ' ') && event.target === event.currentTarget) {
               event.preventDefault();
-              setEditing(true);
+              if (!ticks.pending) setEditing(true);
             }
           }}
           className="w-full cursor-text rounded-md text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
