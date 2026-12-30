@@ -11,6 +11,9 @@ import type { Priority, WorkflowStateType } from '@prisma/client';
 
 export const OPEN_NAV_EVENT = 'flone:open-nav';
 export const OPEN_COMMAND_MENU_EVENT = 'flone:open-command-menu';
+export const OPEN_INBOX_EVENT = 'flone:open-inbox';
+/** Something was read, so the unread count is out of date. */
+export const INBOX_CHANGED_EVENT = 'flone:inbox-changed';
 /** Handled by the shell's one `IssueComposer`, on every page. */
 export const COMPOSE_EVENT = 'flone:compose';
 

@@ -21,6 +21,7 @@ import { useRouter } from 'next/navigation';
 import { Dialog, Modal, ModalOverlay } from 'react-aria-components';
 
 import {
+  IconBell,
   IconBoard,
   IconCompose,
   IconCycle,
@@ -39,13 +40,14 @@ import {
   IconStar,
   IconSun,
   IconUser,
+  IconUsers,
   IconViews,
   IconWorkspaces,
 } from '@/components/icons';
 import { ProjectGlyph } from '@/components/page-bar';
 import { isTypingTarget, overlayHasFocus } from '@/lib/hotkey';
 import { setThemePreference } from '@/lib/theme';
-import { OPEN_COMMAND_MENU_EVENT, requestCompose } from '@/lib/shell-events';
+import { OPEN_COMMAND_MENU_EVENT, OPEN_INBOX_EVENT, requestCompose } from '@/lib/shell-events';
 import { cx } from '@/lib/utils/cx';
 
 import { signOut } from './actions';
@@ -115,6 +117,16 @@ export function CommandMenu({ orgs, activeOrg, activeProject, isAdmin }: Command
       });
     }
 
+    list.push({
+      id: 'go-inbox',
+      group: 'Navigation',
+      label: 'Open inbox',
+      keywords: 'notifications agents unread go',
+      icon: <IconBell />,
+      shortcut: ['G', 'N'],
+      run: () => window.dispatchEvent(new Event(OPEN_INBOX_EVENT)),
+    });
+
     if (activeOrg) {
       const o = activeOrg;
       list.push(
@@ -152,6 +164,7 @@ export function CommandMenu({ orgs, activeOrg, activeProject, isAdmin }: Command
       list.push(
         { id: 'go-workspaces', group: 'Navigation', label: 'Go to workspaces & projects', keywords: 'set up new create', icon: <IconWorkspaces />, shortcut: ['G', 'W'], run: () => go(o.projectsHref) },
         { id: 'go-settings', group: 'Navigation', label: 'Go to settings', keywords: 'members organization', icon: <IconSettings />, shortcut: ['G', 'S'], run: () => go(o.settingsHref) },
+        { id: 'go-agents', group: 'Navigation', label: 'Go to agents', keywords: 'ai mcp bot settings new create', icon: <IconUsers />, run: () => go(o.agentsHref) },
       );
     }
 

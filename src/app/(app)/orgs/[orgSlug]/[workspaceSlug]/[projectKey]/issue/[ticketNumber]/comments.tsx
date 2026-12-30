@@ -49,7 +49,7 @@ import {
 import { Assignee } from '@/components/issue-row';
 
 import { AttachImageButton, useImageAttach } from '@/components/image-attach';
-import { Button, FormError, Prose, SubmitButton, Textarea } from '@/components/ui';
+import { Badge, Button, FormError, Prose, SubmitButton, Textarea } from '@/components/ui';
 import type { ActionResult } from '@/lib/result';
 import { cx } from '@/lib/utils/cx';
 import { createComment, deleteComment, updateComment } from './actions';
@@ -62,6 +62,7 @@ export type CommentItem = {
   id: string;
   body: string;
   authorName: string;
+  authorIsAgent: boolean;
   /** Pre-formatted on the server so the client never re-derives a locale. */
   createdAtLabel: string;
   /** "5mo ago", also pre-formatted on the server against one `now`. */
@@ -391,6 +392,7 @@ function CommentRow({
           <span className="flex min-w-0 items-center gap-2">
             <Initials name={comment.authorName} />
             <span className="truncate text-sm font-medium text-primary">{comment.authorName}</span>
+            {comment.authorIsAgent ? <Badge>Agent</Badge> : null}
           </span>
           <time
             className="text-xs text-tertiary"

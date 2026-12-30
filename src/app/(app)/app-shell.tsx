@@ -7,8 +7,8 @@
  * no header of its own.
  *
  * Sidebar, top to bottom: the organization menu (which also holds the account
- * and sign-out, as Linear's workspace menu does) with search and compose beside
- * it; Issues, which is everything in the organization; then one collapsible
+ * and sign-out, as Linear's workspace menu does) with the inbox, search and
+ * compose beside it; Issues, which is everything in the organization; then one collapsible
  * section per workspace, its projects as team-style rows whose destinations
  * unfold beneath them. Setting workspaces and projects up happens once, so it
  * lives under Settings rather than taking a row here.
@@ -53,6 +53,7 @@ import { cx } from '@/lib/utils/cx';
 
 import { signOut } from './actions';
 import { CommandMenu } from './command-menu';
+import { InboxBell, InboxPanel, useUnread } from './inbox';
 import { IssueComposer } from './issue-composer';
 import { reorderWorkspaces } from './orgs/[orgSlug]/actions';
 import { moveProjectToWorkspace } from './orgs/[orgSlug]/[workspaceSlug]/[projectKey]/actions';
@@ -94,6 +95,7 @@ export type ShellOrg = {
   settingsHref: string;
   /** Where workspaces and projects are set up. */
   projectsHref: string;
+  agentsHref: string;
   /** Flattened across workspaces, for the switcher's subtitle. */
   projectCount: number;
   workspaces: ShellWorkspace[];
@@ -104,6 +106,8 @@ type AppShellProps = {
   userEmail: string;
   userName: string;
   isAdmin: boolean;
+  /** Unread inbox rows when the page was rendered. */
+  unread: number;
   children: ReactNode;
 };
 
@@ -237,8 +241,16 @@ function SectionAction({
 
 /* -------------------------------------------------------------------------- */
 
-export function AppShell({ orgs, userEmail, userName, isAdmin, children }: AppShellProps) {
+export function AppShell({
+  orgs,
+  userEmail,
+  userName,
+  isAdmin,
+  unread: initialUnread,
+  children,
+}: AppShellProps) {
   const pathname = usePathname();
+  const unread = useUnread(initialUnread);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const closeDrawer = () => setDrawerOpen(false);
 
@@ -407,6 +419,9 @@ export function AppShell({ orgs, userEmail, userName, isAdmin, children }: AppSh
                 <Dropdown.Item id="projects" href={activeOrg.projectsHref} textValue="Workspaces and projects">
                   Workspaces &amp; projects
                 </Dropdown.Item>
+                <Dropdown.Item id="agents" href={activeOrg.agentsHref} textValue="Agents">
+                  Agents
+                </Dropdown.Item>
               </Dropdown.Section>
             ) : null}
             <Dropdown.Separator />
@@ -481,6 +496,7 @@ export function AppShell({ orgs, userEmail, userName, isAdmin, children }: AppSh
           two rows line up across the gap. */}
       <div className="flex h-11 shrink-0 items-center gap-1 px-3 lg:mt-2">
         <div className="flex min-w-0 flex-1">{orgMenu}</div>
+        <InboxBell unread={unread} onOpen={closeDrawer} />
         <button
           type="button"
           onClick={() => {
@@ -650,7 +666,9 @@ export function AppShell({ orgs, userEmail, userName, isAdmin, children }: AppSh
   );
 
   return (
-    <div className="flex h-dvh overflow-hidden bg-app">
+    // `data-unread` puts the dot on each page's menu button (`NavToggle`), since
+    // on a phone the bell itself is inside the drawer.
+    <div data-unread={unread > 0 || undefined} className="flex h-dvh overflow-hidden bg-app">
       <aside className="hidden w-[244px] shrink-0 lg:block">{sidebar}</aside>
 
       {drawerOpen ? (
@@ -680,6 +698,8 @@ export function AppShell({ orgs, userEmail, userName, isAdmin, children }: AppSh
         activeProject={activeProject}
         isAdmin={isAdmin}
       />
+
+      <InboxPanel agentsHref={activeOrg?.agentsHref ?? null} />
 
       {activeOrg ? (
         <IssueComposer

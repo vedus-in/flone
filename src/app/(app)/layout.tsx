@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { isCurrentUserAdmin, loadPage, requireUser } from '@/lib/authz';
+import { countUnread } from '@/lib/inbox';
 import { listNavTree } from '@/lib/nav';
 import { AppShell, type ShellOrg } from './app-shell';
 
@@ -31,7 +32,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
    * entry is painted; `/admin` and every action behind it re-derive the session
    * and call `requireAdmin()` themselves.
    */
-  const isAdmin = await isCurrentUserAdmin();
+  const [isAdmin, unread] = await Promise.all([isCurrentUserAdmin(), countUnread(user.id)]);
 
   const orgs: ShellOrg[] = tree.map((org) => {
     const orgHref = `/orgs/${encodeURIComponent(org.slug)}`;
@@ -44,6 +45,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
       issuesHref: `${orgHref}/issues`,
       settingsHref: `${orgHref}/settings`,
       projectsHref: `${orgHref}/settings/projects`,
+      agentsHref: `${orgHref}/settings/agents`,
       projectCount: org.workspaces.reduce((total, w) => total + w.projects.length, 0),
       workspaces: org.workspaces.map((workspace) => {
         const workspaceHref = `${orgHref}/${encodeURIComponent(workspace.slug)}`;
@@ -79,6 +81,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
       userEmail={user.email}
       userName={user.name}
       isAdmin={isAdmin}
+      unread={unread}
     >
       {children}
     </AppShell>
