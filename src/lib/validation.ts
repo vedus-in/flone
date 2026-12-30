@@ -25,8 +25,8 @@ import { MAX_TZ_OFFSET_MINUTES, toInstant } from '@/lib/schedule-math';
 /**
  * Shared by organization slugs (under `/orgs/`) and workspace slugs (under
  * `/orgs/[orgSlug]/`). An org slug's only static sibling is `new`; a workspace
- * slug's are `settings`, `go` and `challenges`. Both sets are
- * frozen and both are covered here, which is what keeps the denylist provably
+ * slug's are `settings`, `go`, `issues` and `challenges`. Both sets
+ * are frozen and both are covered here, which is what keeps the denylist provably
  * complete rather than aspirational (SPEC 7.1). The rest are defence in depth
  * against future routes and against slugs that look like infrastructure.
  */
@@ -38,7 +38,9 @@ export const RESERVED_SLUGS = new Set([
   'api',
   'admin',
   'settings',
-  /** The per-person board at `/orgs/[orgSlug]/challenges`. */
+  /** Every issue in the organization, at `/orgs/[orgSlug]/issues`. */
+  'issues',
+  /** The old Daily Challenges URL, which redirects into the page above. */
   'challenges',
   /** The legacy-project-URL trampoline at `/orgs/[orgSlug]/go/...`. */
   'go',

@@ -1072,15 +1072,19 @@ export function orgSettingsPath(org: OrgRef): string {
 }
 
 /**
- * The signed-in user's Daily Challenges board, at ORGANIZATION scope.
+ * Every issue in the organization, and where opening an organization lands.
  *
- * It sits beside workspace slugs rather than under one, because a pick may name
- * an issue from any project in the organization. `challenges` is in
- * `RESERVED_SLUGS` for exactly that reason -- otherwise a workspace could be
- * created at this path and shadow it.
+ * It sits beside workspace slugs rather than under one, so `issues` is in
+ * `RESERVED_SLUGS` -- otherwise a workspace could be created at this path and be
+ * shadowed by it.
  */
-export function challengesPath(org: OrgRef): string {
-  return `${orgPath(org)}/challenges`;
+export function orgIssuesPath(org: OrgRef): string {
+  return `${orgPath(org)}/issues`;
+}
+
+/** Workspaces and projects: the one page where both are set up. */
+export function orgProjectsPath(org: OrgRef): string {
+  return `${orgSettingsPath(org)}/projects`;
 }
 
 export function workspacePath(org: OrgRef, workspace: WorkspaceRef): string {
@@ -1123,7 +1127,7 @@ export function boardPath(org: OrgRef, project: ProjectRef, board: BoardRef): st
 }
 
 /**
- * Recurring ticket templates, at PROJECT scope -- unlike `challengesPath`, which
+ * Recurring ticket templates, at PROJECT scope -- unlike `orgIssuesPath`, which
  * is organization-scoped. Everything the page offers belongs to one project:
  * its labels, and the Todo-type state a spawned ticket lands in.
  *
@@ -1178,7 +1182,7 @@ export function projectSettingsPath(org: OrgRef, project: ProjectRef): string {
 /**
  * Every surface an issue can appear on, for revalidation after a write.
  *
- * Collected in one place because an issue is now visible from five routes at
+ * Collected in one place because an issue is now visible from six routes at
  * once: forgetting one leaves a stale list that looks like a lost write. The
  * board path is included only when the issue is actually on a board.
  */
@@ -1189,6 +1193,7 @@ export function ticketSurfaces(ctx: {
   ticket: { number: number };
 }): string[] {
   const paths = [
+    orgIssuesPath(ctx.org),
     projectPath(ctx.org, ctx.project),
     issuesPath(ctx.org, ctx.project),
     cyclesPath(ctx.org, ctx.project),

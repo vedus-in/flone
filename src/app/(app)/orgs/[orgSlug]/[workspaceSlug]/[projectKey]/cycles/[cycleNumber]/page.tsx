@@ -1,7 +1,7 @@
 import { notFound } from 'next/navigation';
 
 import { Burndown } from '@/components/burndown';
-import { ComposeButton } from '@/components/compose-in-state';
+import { ComposeButton, NewIssueButton } from '@/components/compose';
 import { projectCrumb } from '@/components/crumbs';
 import { EmptyState } from '@/components/empty-state';
 import { IconCycle } from '@/components/icons';
@@ -11,11 +11,9 @@ import { cyclesPath, loadPage, requireCycleInPath, requireProjectByKey, visibleP
 import { ensureCycles } from '@/lib/cycles';
 import { prisma } from '@/lib/db';
 import { loadCycleProgress, loadIssues, parseIssueFilters } from '@/lib/issues';
-import { defaultComposeState } from '@/lib/states';
 import { cycleNumberSchema } from '@/lib/validation';
 import { loadWorkspace } from '@/lib/workspace';
 
-import { IssueComposer } from '../../issue-composer';
 import { RowBoardMenu } from '../../row-board-menu';
 
 /**
@@ -80,7 +78,6 @@ export default async function CyclePage({
     }),
   ]);
 
-  const composeState = defaultComposeState(workspace.states);
   const isCurrent =
     generated?.current === ctx.cycle.number && ctx.cycle.startsAt <= new Date();
   const remaining = Math.max(0, progress.scope - progress.completed);
@@ -97,19 +94,7 @@ export default async function CyclePage({
           },
         ]}
         actions={
-          composeState ? (
-            <IssueComposer
-              projectId={ctx.project.id}
-              projectKey={ctx.project.key}
-              states={workspace.states}
-              boards={workspace.boards}
-              cycles={workspace.cycles}
-              labels={workspace.labels}
-              members={workspace.members}
-              defaultStateId={composeState.id}
-              defaultCycleId={ctx.cycle.id}
-            />
-          ) : null
+          <NewIssueButton defaults={{ projectId: ctx.project.id, cycleId: ctx.cycle.id }} />
         }
       >
         {isCurrent ? (
@@ -140,7 +125,7 @@ export default async function CyclePage({
                 title="No issues in this cycle"
                 description="Create one here, or open an issue and choose “Add to cycle”."
               >
-                {composeState ? <ComposeButton /> : null}
+                <ComposeButton />
               </EmptyState>
             }
             hideCycle

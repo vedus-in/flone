@@ -107,7 +107,7 @@ step('unauthenticated -> 401');
  * tool cannot break an existing caller.
  */
 const REQUIRED_TOOLS = [
-  'add_challenge',
+  'add_focus',
   'add_member',
   'admin_list_users',
   'admin_set_registration',
@@ -134,13 +134,12 @@ const REQUIRED_TOOLS = [
   'get_project',
   'get_ticket',
   'list_boards',
-  'list_challenges',
+  'list_focus',
   'list_recurring_tickets',
   'list_views',
-  'move_challenge',
   'move_ticket',
   'move_ticket_to_board',
-  'remove_challenge',
+  'remove_focus',
   'remove_member',
   'rename_board',
   'rename_organization',
@@ -348,6 +347,16 @@ try {
   assert.equal(unfiled.board, null, 'an empty board removes the issue from every board');
   await call('move_ticket_to_board', { ticketId: ticket.ticketId, board: 'Spare' });
   step('move_ticket_to_board -> no board, and back');
+
+  /* -- focus --------------------------------------------------------------- */
+
+  await call('add_focus', { ticketId: ticket.ticketId });
+  await call('add_focus', { ticketId: ticket.ticketId });
+  const focus = await call('list_focus', { orgSlug });
+  assert.deepEqual(focus.issues.map((issue) => issue.ref), [ticket.ref], 'starring twice is one star');
+  await call('remove_focus', { ticketId: ticket.ticketId });
+  assert.deepEqual((await call('list_focus', { orgSlug })).issues, []);
+  step('add_focus + list_focus + remove_focus ok');
 
   /* -- renames ------------------------------------------------------------- */
 

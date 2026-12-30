@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
-import { listUserOrgs, loadPage, orgPath } from '@/lib/authz';
+import { listUserOrgs, loadPage, orgIssuesPath } from '@/lib/authz';
 import { PageBar, PageBody } from '@/components/page-bar';
 import { Badge, ButtonLink, Card, PageHeader } from '@/components/ui';
 import { ROLE_LABEL } from '@/lib/model';
@@ -24,7 +24,7 @@ export default async function HomePage() {
   if (orgs.length === 0) redirect('/orgs/new');
 
   const only = orgs.length === 1 ? orgs[0] : undefined;
-  if (only) redirect(orgPath(only));
+  if (only) redirect(orgIssuesPath(only));
 
   return (
     <>
@@ -45,7 +45,7 @@ export default async function HomePage() {
                 <Card.Header className="flex-row items-start justify-between gap-3">
                   <Card.Title className="min-w-0 truncate">
                     <Link
-                      href={orgPath(org)}
+                      href={orgIssuesPath(org)}
                       className="rounded-sm outline-none after:absolute after:inset-0 after:content-['']"
                     >
                       {org.name}

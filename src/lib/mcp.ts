@@ -5,13 +5,13 @@ import { Priority, Role, TicketRepeat } from '@prisma/client';
 import {
   AuthzError,
   boardPath,
-  challengesPath,
   cyclesPath,
   docsPath,
   documentPath,
   isNextControlFlowError,
   issuesPath,
   publicDocumentPath,
+  orgIssuesPath,
   orgPath,
   projectPath,
   projectSettingsPath,
@@ -33,7 +33,6 @@ import {
   type TicketCtx,
 } from '@/lib/authz';
 import { prisma } from '@/lib/db';
-import { CHALLENGE_COLUMNS, columnForStateType } from '@/lib/challenges';
 import { ensureCycles } from '@/lib/cycles';
 import { ancestorChain, descendantIds, flattenTree } from '@/lib/documents';
 import { appUrl } from '@/lib/email';
@@ -68,10 +67,9 @@ import {
   updateProject,
 } from '@/app/(app)/orgs/[orgSlug]/[workspaceSlug]/[projectKey]/actions';
 import {
-  addChallenge,
-  moveChallenge,
-  removeChallenge,
-} from '@/app/(app)/orgs/[orgSlug]/challenges/actions';
+  addFocus,
+  removeFocus,
+} from '@/app/(app)/orgs/[orgSlug]/issues/actions';
 import {
   createDocument,
   deleteDocument,
@@ -108,7 +106,7 @@ import {
  * The MCP tool surface (transport lives in `src/app/api/mcp/route.ts`).
  *
  * It covers organizations, members, projects, boards, issues, comments,
- * documents, the per-person Daily Challenges board, recurring tickets, saved
+ * documents, the per-person Focus list, recurring tickets, saved
  * views and site administration. Workflow states,
  * labels and cycles are readable and referable by name, but not yet editable
  * here — see the gap list at the foot of this comment.
@@ -498,7 +496,6 @@ const PRIORITIES = Object.values(Priority);
 const ROLES = Object.values(Role);
 /** No ONCE here: a one-time pre-filled ticket is `create_ticket`. */
 const TICKET_REPEATS = Object.values(TicketRepeat);
-const CHALLENGE_COLUMN_IDS = CHALLENGE_COLUMNS.map((column) => column.id);
 
 /**
  * The wall clock `createRecurringTicket` expects: `YYYY-MM-DDTHH:mm`.
@@ -1962,19 +1959,19 @@ export const TOOLS: Tool[] = [
   },
 
   /* ------------------------------------------------------------------ */
-  /* Daily Challenges                                                    */
+  /* Focus                                                               */
   /*                                                                     */
   /* PRIVATE BY CONSTRUCTION. Every query below is keyed on the session's */
   /* own user id, so there is no argument anywhere in this section that   */
-  /* could name another person's board -- no filter to forget and no role */
-  /* to check. Picking is per-person; the status a move writes is not.    */
+  /* could name another person's list -- no filter to forget and no role  */
+  /* to check.                                                           */
   /* ------------------------------------------------------------------ */
 
   {
-    name: 'list_challenges',
-    title: 'Read your Daily Challenges board',
+    name: 'list_focus',
+    title: 'Read your Focus list',
     description:
-      "The signed-in user's own cherry-picked board for one organization, grouped by column. Picks are private: this is never anyone else's board.",
+      "The issues the signed-in user has starred to concentrate on, across every project in one organization, in the order they arranged them. Private: this is never anyone else's list. Finished issues stay on it until they are removed.",
     inputSchema: {
       type: 'object',
       properties: { orgSlug: ORG_SLUG },
@@ -1988,10 +1985,12 @@ export const TOOLS: Tool[] = [
       const picks = await prisma.challengePick.findMany({
         where: {
           userId: ctx.user.id,
-          ticket: { project: { organizationId: ctx.org.id } },
+          // A star outlives access to the project, so the project is asked for
+          // again on every read.
+          ticket: { project: visibleProject(ctx.user.id, { organizationId: ctx.org.id }) },
         },
         // Same order the page renders in, arrangement included, so a caller
-        // reads the board the person actually sees.
+        // reads the list the person actually sees.
         orderBy: [
           { position: 'asc' },
           { ticket: { priority: 'desc' } },
@@ -2014,16 +2013,15 @@ export const TOOLS: Tool[] = [
         },
       });
 
-      const columns = Object.fromEntries(
-        CHALLENGE_COLUMNS.map((column) => [column.id, [] as unknown[]]),
-      );
-
-      for (const { ticket } of picks) {
-        columns[columnForStateType(ticket.state.type)].push({
+      return {
+        organization: ctx.org.name,
+        url: `${orgIssuesPath(ctx.org)}?tab=focus`,
+        issues: picks.map(({ ticket }) => ({
           ticketId: ticket.id,
           ref: `${ticket.project.key}-${ticket.number}`,
           title: ticket.title,
           status: ticket.state.name,
+          statusType: ticket.state.type,
           priority: ticket.priority,
           project: ticket.project.name,
           url: ticketPath(
@@ -2037,30 +2035,16 @@ export const TOOLS: Tool[] = [
             },
             ticket.number,
           ),
-        });
-      }
-
-      return {
-        organization: ctx.org.name,
-        url: challengesPath(ctx.org),
-        // Named so a caller knows what each column MEANS before moving a card
-        // into it -- in particular that "completed" writes no status at all.
-        columns: CHALLENGE_COLUMNS.map((column) => ({
-          id: column.id,
-          name: column.name,
-          meaning: column.hint,
-          setsStatus: column.sets,
-          issues: columns[column.id],
         })),
       };
     },
   },
 
   {
-    name: 'add_challenge',
-    title: 'Pick up an issue',
+    name: 'add_focus',
+    title: 'Add an issue to your Focus list',
     description:
-      "Put an issue on the signed-in user's own Daily Challenges board. Writes nothing to the issue, so nobody else's view changes. Picking the same issue twice is a no-op.",
+      "Star an issue for the signed-in user. Writes nothing to the issue, so nobody else's view changes. Adding the same issue twice is a no-op.",
     inputSchema: {
       type: 'object',
       properties: { ticketId: TICKET_ID },
@@ -2070,21 +2054,21 @@ export const TOOLS: Tool[] = [
     annotations: { idempotentHint: true },
     run: async (args) => {
       const ctx = await requireTicketArg(args);
-      must(await addChallenge({ ticketId: ctx.ticket.id }));
+      must(await addFocus({ ticketId: ctx.ticket.id }));
       return {
         ok: true,
         ticketId: ctx.ticket.id,
         ref: `${ctx.project.key}-${ctx.ticket.number}`,
-        url: challengesPath(ctx.org),
+        url: `${orgIssuesPath(ctx.org)}?tab=focus`,
       };
     },
   },
 
   {
-    name: 'remove_challenge',
-    title: 'Drop an issue from your board',
+    name: 'remove_focus',
+    title: 'Take an issue off your Focus list',
     description:
-      "Take an issue off the signed-in user's own board. Writes nothing to the issue itself — its status is untouched.",
+      "Unstar an issue for the signed-in user. Writes nothing to the issue itself — its status is untouched. To change the status, use move_ticket.",
     inputSchema: {
       type: 'object',
       properties: { ticketId: TICKET_ID },
@@ -2094,37 +2078,8 @@ export const TOOLS: Tool[] = [
     annotations: { idempotentHint: true },
     run: async (args) => {
       const ctx = await requireTicketArg(args);
-      must(await removeChallenge({ ticketId: ctx.ticket.id }));
+      must(await removeFocus({ ticketId: ctx.ticket.id }));
       return { ok: true, ticketId: ctx.ticket.id, removed: true };
-    },
-  },
-
-  {
-    name: 'move_challenge',
-    title: 'Move a card on your board',
-    description:
-      'Move a picked issue between columns. To-do, In Progress and Done change the issue\'s REAL status, visible to everyone; "completed" writes no status at all and only clears the card from your own board.',
-    inputSchema: {
-      type: 'object',
-      properties: {
-        ticketId: TICKET_ID,
-        column: {
-          ...STRING,
-          enum: CHALLENGE_COLUMN_IDS,
-          description: 'todo, in-progress, done, or completed (clears it from your board only).',
-        },
-      },
-      required: ['ticketId', 'column'],
-      additionalProperties: false,
-    },
-    run: async (args) => {
-      const ctx = await requireTicketArg(args);
-      const column = requiredString(args, 'column').trim().toLowerCase();
-      if (!(CHALLENGE_COLUMN_IDS as readonly string[]).includes(column)) {
-        throw new ToolError(`"column" must be one of: ${CHALLENGE_COLUMN_IDS.join(', ')}.`);
-      }
-      must(await moveChallenge({ ticketId: ctx.ticket.id, column }));
-      return { ok: true, ticketId: ctx.ticket.id, column };
     },
   },
 

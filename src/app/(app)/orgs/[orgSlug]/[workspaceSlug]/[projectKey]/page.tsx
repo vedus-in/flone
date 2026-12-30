@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { Role } from '@prisma/client';
 
+import { NewIssueButton } from '@/components/compose';
 import {
   IconBoard,
   IconCycle,
@@ -30,10 +31,8 @@ import { ensureCycles } from '@/lib/cycles';
 import { prisma } from '@/lib/db';
 import { loadCycleProgress, loadIssues, parseIssueFilters } from '@/lib/issues';
 import { ROLE_LABEL } from '@/lib/model';
-import { defaultComposeState } from '@/lib/states';
 import { loadWorkspace } from '@/lib/workspace';
 
-import { IssueComposer } from './issue-composer';
 import { RowBoardMenu } from './row-board-menu';
 
 /**
@@ -97,7 +96,6 @@ export default async function ProjectPage({ params }: { params: Promise<Params> 
     docs: docsPath(ctx.org, ctx.project),
   };
 
-  const composeState = defaultComposeState(workspace.states);
   const canManage = atLeast(ctx.role, Role.ADMIN);
 
   return (
@@ -116,19 +114,7 @@ export default async function ProjectPage({ params }: { params: Promise<Params> 
                 <IconSettings />
               </ToolbarIconLink>
             ) : null}
-            {composeState ? (
-              <IssueComposer
-                projectId={ctx.project.id}
-                projectKey={ctx.project.key}
-                states={workspace.states}
-                boards={workspace.boards}
-                cycles={workspace.cycles}
-                labels={workspace.labels}
-                members={workspace.members}
-                defaultStateId={composeState.id}
-                defaultCycleId={current?.id ?? ''}
-              />
-            ) : null}
+            <NewIssueButton defaults={{ projectId: ctx.project.id, cycleId: current?.id }} />
           </>
         }
       >

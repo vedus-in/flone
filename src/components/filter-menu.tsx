@@ -9,6 +9,7 @@ import {
 import { Dropdown } from '@/components/base/dropdown/dropdown';
 import { IconFilter } from '@/components/icons';
 import { Assignee, PriorityIcon } from '@/components/issue-row';
+import { ProjectGlyph } from '@/components/page-bar';
 import { colorClass } from '@/lib/model';
 import { cx } from '@/lib/utils/cx';
 
@@ -25,7 +26,8 @@ export type FilterGlyph =
   | { type: 'priority'; value: Priority }
   | { type: 'dot'; color: string }
   | { type: 'square'; color: string }
-  | { type: 'person'; name: string | null };
+  | { type: 'person'; name: string | null }
+  | { type: 'project'; projectKey: string };
 
 export type FilterOption = {
   id: string;
@@ -43,6 +45,8 @@ function Glyph({ glyph }: { glyph: FilterGlyph }) {
       return <PriorityIcon priority={glyph.value} />;
     case 'person':
       return <Assignee name={glyph.name} size="xs" />;
+    case 'project':
+      return <ProjectGlyph projectKey={glyph.projectKey} />;
     case 'dot':
       return <span aria-hidden="true" className={cx('mx-1 size-2 shrink-0 rounded-full', colorClass(glyph.color).dot)} />;
     case 'square':

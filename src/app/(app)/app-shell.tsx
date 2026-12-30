@@ -8,9 +8,10 @@
  *
  * Sidebar, top to bottom: the organization menu (which also holds the account
  * and sign-out, as Linear's workspace menu does) with search and compose beside
- * it; the organization-wide destinations; then one collapsible section per
- * workspace, its projects as team-style rows whose destinations unfold beneath
- * them.
+ * it; Issues, which is everything in the organization; then one collapsible
+ * section per workspace, its projects as team-style rows whose destinations
+ * unfold beneath them. Setting workspaces and projects up happens once, so it
+ * lives under Settings rather than taking a row here.
  *
  * Rows are 28px and 13px type on purpose: this density is the whole point of the
  * look. The active row is a neutral wash rather than an accent tint -- colour in
@@ -38,27 +39,21 @@ import {
   IconCompose,
   IconCycle,
   IconDocument,
-  IconFlag,
   IconHome,
   IconIssues,
   IconPlus,
   IconRepeat,
   IconSearch,
   IconViews,
-  IconWorkspaces,
 } from '@/components/icons';
 import { ProjectGlyph } from '@/components/page-bar';
 import type { ActionResult } from '@/lib/result';
-import {
-  COMPOSE_HASH,
-  OPEN_COMMAND_MENU_EVENT,
-  OPEN_NAV_EVENT,
-  requestCompose,
-} from '@/lib/shell-events';
+import { OPEN_COMMAND_MENU_EVENT, OPEN_NAV_EVENT, requestCompose } from '@/lib/shell-events';
 import { cx } from '@/lib/utils/cx';
 
 import { signOut } from './actions';
 import { CommandMenu } from './command-menu';
+import { IssueComposer } from './issue-composer';
 import { reorderWorkspaces } from './orgs/[orgSlug]/actions';
 import { moveProjectToWorkspace } from './orgs/[orgSlug]/[workspaceSlug]/[projectKey]/actions';
 
@@ -85,7 +80,6 @@ export type ShellWorkspace = {
   name: string;
   slug: string;
   href: string;
-  settingsHref: string;
   newProjectHref: string;
   projects: ShellProject[];
 };
@@ -95,10 +89,11 @@ export type ShellOrg = {
   slug: string;
   role: string;
   href: string;
+  /** Every issue in the organization. Where opening the organization lands. */
+  issuesHref: string;
   settingsHref: string;
-  newWorkspaceHref: string;
-  /** The viewer's own Daily Challenges board. Org-scoped, not per-workspace. */
-  challengesHref: string;
+  /** Where workspaces and projects are set up. */
+  projectsHref: string;
   /** Flattened across workspaces, for the switcher's subtitle. */
   projectCount: number;
   workspaces: ShellWorkspace[];
@@ -327,7 +322,7 @@ export function AppShell({ orgs, userEmail, userName, isAdmin, children }: AppSh
    * nothing a sensor library would add.
    *
    * ponytail: no touch and no keyboard path -- native drag has neither. The
-   * arrows on the Workspaces page remain the accessible way to order
+   * arrows on the Workspaces & projects page remain the accessible way to order
    * workspaces; a project has no equivalent left, so give the workspace row a
    * "Move project here" menu if one is wanted.
    *
@@ -378,16 +373,6 @@ export function AppShell({ orgs, userEmail, userName, isAdmin, children }: AppSh
     });
   }
 
-  /**
-   * Compose from the sidebar: a composer on the current page opens itself;
-   * anywhere else, the project you are in (or the first one) opens its own.
-   */
-  function compose() {
-    closeDrawer();
-    if (requestCompose()) return;
-    window.dispatchEvent(new CustomEvent(OPEN_COMMAND_MENU_EVENT, { detail: 'compose' }));
-  }
-
   const orgMenu =
     orgs.length === 0 ? (
       <Link
@@ -419,8 +404,8 @@ export function AppShell({ orgs, userEmail, userName, isAdmin, children }: AppSh
                 <Dropdown.Item id="settings" href={activeOrg.settingsHref} textValue="Settings" addon="G then S">
                   Settings
                 </Dropdown.Item>
-                <Dropdown.Item id="workspaces" href={activeOrg.href} textValue="Workspaces">
-                  Workspaces
+                <Dropdown.Item id="projects" href={activeOrg.projectsHref} textValue="Workspaces and projects">
+                  Workspaces &amp; projects
                 </Dropdown.Item>
               </Dropdown.Section>
             ) : null}
@@ -430,7 +415,7 @@ export function AppShell({ orgs, userEmail, userName, isAdmin, children }: AppSh
                 Switch organization
               </Dropdown.SectionHeader>
               {orgs.map((org) => (
-                <Dropdown.Item key={org.id} id={`org-${org.id}`} href={org.href} textValue={org.name}>
+                <Dropdown.Item key={org.id} id={`org-${org.id}`} href={org.issuesHref} textValue={org.name}>
                   <span className="flex min-w-0 flex-1 items-center gap-2">
                     <span
                       aria-hidden="true"
@@ -511,7 +496,10 @@ export function AppShell({ orgs, userEmail, userName, isAdmin, children }: AppSh
         {activeOrg && activeOrg.projectCount > 0 ? (
           <button
             type="button"
-            onClick={compose}
+            onClick={() => {
+              closeDrawer();
+              requestCompose();
+            }}
             aria-label="New issue"
             title="New issue (C)"
             className="grid size-7 shrink-0 place-items-center rounded-full border border-secondary_alt bg-tertiary text-secondary transition-colors outline-focus-ring hover:bg-quaternary hover:text-primary focus-visible:outline-2"
@@ -527,25 +515,12 @@ export function AppShell({ orgs, userEmail, userName, isAdmin, children }: AppSh
             <ul className="flex flex-col gap-px">
               <li>
                 <NavRow
-                  href={activeOrg.href}
-                  active={pathname === activeOrg.href}
+                  href={activeOrg.issuesHref}
+                  active={pathname === activeOrg.issuesHref}
                   onNavigate={closeDrawer}
-                  icon={IconWorkspaces}
+                  icon={IconIssues}
                 >
-                  Workspaces
-                </NavRow>
-              </li>
-              {/* Personal, not shared: this row leads to the viewer's OWN
-                  picks. It sits at organization level because a pick may name
-                  an issue in any project. */}
-              <li>
-                <NavRow
-                  href={activeOrg.challengesHref}
-                  active={pathname === activeOrg.challengesHref}
-                  onNavigate={closeDrawer}
-                  icon={IconFlag}
-                >
-                  Daily Challenges
+                  Issues
                 </NavRow>
               </li>
             </ul>
@@ -668,21 +643,6 @@ export function AppShell({ orgs, userEmail, userName, isAdmin, children }: AppSh
                 </section>
               );
             })}
-
-            {canManage ? (
-              <ul className="flex flex-col gap-px">
-                <li>
-                  <NavRow
-                    href={activeOrg.newWorkspaceHref}
-                    active={false}
-                    onNavigate={closeDrawer}
-                    icon={IconPlus}
-                  >
-                    New workspace
-                  </NavRow>
-                </li>
-              </ul>
-            ) : null}
           </>
         ) : null}
       </nav>
@@ -719,8 +679,16 @@ export function AppShell({ orgs, userEmail, userName, isAdmin, children }: AppSh
         activeOrg={activeOrg ?? null}
         activeProject={activeProject}
         isAdmin={isAdmin}
-        composeHash={COMPOSE_HASH}
       />
+
+      {activeOrg ? (
+        <IssueComposer
+          // Another organization has other projects; start it clean.
+          key={activeOrg.id}
+          org={activeOrg}
+          activeProjectId={activeProject?.id ?? null}
+        />
+      ) : null}
     </div>
   );
 }

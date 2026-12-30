@@ -7,8 +7,9 @@
  * in the menu is something a shortcut can also run, and the shortcut column in
  * the menu is how people learn the keys. The table is built from the navigation
  * tree the shell already holds, so it performs no data access -- "search
- * issues" hands the query to the issues page, which runs the real, membership-
- * scoped search on the server.
+ * issues" hands the query to an issues page, which runs the real, membership-
+ * scoped search on the server. Creating an issue hands over to the shell's
+ * composer, which is where the project is picked.
  *
  * Shortcuts never fire while focus is in a text field, a select or anything
  * editable, and never while another dialog is open: a letter typed into a
@@ -24,7 +25,6 @@ import {
   IconCompose,
   IconCycle,
   IconDocument,
-  IconFlag,
   IconHome,
   IconIssues,
   IconKey,
@@ -36,6 +36,7 @@ import {
   IconSettings,
   IconShield,
   IconSignOut,
+  IconStar,
   IconSun,
   IconUser,
   IconViews,
@@ -67,8 +68,6 @@ type CommandMenuProps = {
   activeOrg: ShellOrg | null;
   activeProject: ShellProject | null;
   isAdmin: boolean;
-  /** Appended to a project URL to open its composer on arrival. */
-  composeHash: string;
 };
 
 function matches(command: Command, query: string): boolean {
@@ -81,10 +80,9 @@ function matches(command: Command, query: string): boolean {
     .every((word) => haystack.includes(word));
 }
 
-export function CommandMenu({ orgs, activeOrg, activeProject, isAdmin, composeHash }: CommandMenuProps) {
+export function CommandMenu({ orgs, activeOrg, activeProject, isAdmin }: CommandMenuProps) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
-  const [composeOnly, setComposeOnly] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [activeIndex, setActiveIndex] = useState(0);
@@ -97,29 +95,10 @@ export function CommandMenu({ orgs, activeOrg, activeProject, isAdmin, composeHa
 
   const go = useCallback((href: string) => router.push(href), [router]);
 
-  const openMenu = useCallback((mode?: 'compose') => {
+  const openMenu = useCallback(() => {
     setQuery('');
-    setComposeOnly(mode === 'compose');
     setOpen(true);
   }, []);
-
-  /**
-   * Start an issue. The composer already on the page takes it when it belongs
-   * to the right project -- a hash-only navigation to the page you are on would
-   * not remount it, so it would never see `#new-issue`. Otherwise go to the
-   * project's issues page and let its composer open on arrival; with no project
-   * in hand and several to choose from, ask which.
-   */
-  const compose = useCallback(
-    (project: ShellProject | null) => {
-      const onPage = !project || project.id === activeProject?.id;
-      if (onPage && requestCompose()) return;
-      const target = project ?? activeProject ?? (projects.length === 1 ? projects[0] : null);
-      if (target) go(`${target.issuesHref}${composeHash}`);
-      else if (projects.length > 1) openMenu('compose');
-    },
-    [activeProject, composeHash, go, openMenu, projects],
-  );
 
   const commands = useMemo<Command[]>(() => {
     const list: Command[] = [];
@@ -132,17 +111,33 @@ export function CommandMenu({ orgs, activeOrg, activeProject, isAdmin, composeHa
         keywords: 'new add ticket',
         icon: <IconCompose />,
         shortcut: ['C'],
-        run: () => compose(null),
+        run: () => requestCompose(),
       });
+    }
+
+    if (activeOrg) {
+      const o = activeOrg;
+      list.push(
+        { id: 'go-issues', group: 'Navigation', label: 'Go to issues', keywords: `all everything list ${o.name}`, icon: <IconIssues />, shortcut: ['G', 'I'], run: () => go(o.issuesHref) },
+        { id: 'go-focus', group: 'Navigation', label: 'Go to my focus', keywords: 'today starred daily picks', icon: <IconStar />, shortcut: ['G', 'F'], run: () => go(`${o.issuesHref}?tab=focus`) },
+        { id: 'go-mine', group: 'Navigation', label: 'Go to my issues', keywords: 'assigned to me', icon: <IconUser />, shortcut: ['G', 'M'], run: () => go(`${o.issuesHref}?tab=mine`) },
+      );
+    }
+
+    // Inside a project these are that project's; anywhere else, the organization's.
+    const issues = activeProject ?? activeOrg;
+    if (issues) {
+      list.push(
+        { id: 'go-active', group: 'Navigation', label: 'Go to active issues', keywords: 'issues list', icon: <IconIssues />, shortcut: ['G', 'A'], run: () => go(`${issues.issuesHref}?tab=active`) },
+        { id: 'go-backlog', group: 'Navigation', label: 'Go to backlog', keywords: 'issues list', icon: <IconIssues />, shortcut: ['G', 'B'], run: () => go(`${issues.issuesHref}?tab=backlog`) },
+      );
     }
 
     if (activeProject) {
       const p = activeProject;
       list.push(
+        { id: 'go-all', group: 'Navigation', label: `Go to all issues in ${p.name}`, keywords: 'issues list everything', icon: <IconIssues />, shortcut: ['G', 'E'], run: () => go(`${p.issuesHref}?tab=all`) },
         { id: 'go-home', group: 'Navigation', label: 'Go to project home', keywords: p.name, icon: <IconHome />, shortcut: ['G', 'H'], run: () => go(p.href) },
-        { id: 'go-active', group: 'Navigation', label: 'Go to active issues', keywords: 'issues list', icon: <IconIssues />, shortcut: ['G', 'A'], run: () => go(`${p.issuesHref}?tab=active`) },
-        { id: 'go-backlog', group: 'Navigation', label: 'Go to backlog', keywords: 'issues list', icon: <IconIssues />, shortcut: ['G', 'B'], run: () => go(`${p.issuesHref}?tab=backlog`) },
-        { id: 'go-all', group: 'Navigation', label: 'Go to all issues', keywords: 'issues list everything', icon: <IconIssues />, shortcut: ['G', 'E'], run: () => go(`${p.issuesHref}?tab=all`) },
         { id: 'go-current', group: 'Navigation', label: 'Go to current cycle', keywords: 'sprint', icon: <IconCycle />, shortcut: ['G', 'V'], run: () => go(p.currentCycleHref) },
         { id: 'go-cycles', group: 'Navigation', label: 'Go to cycles', keywords: 'sprints', icon: <IconCycle />, shortcut: ['G', 'C'], run: () => go(p.cyclesHref) },
         { id: 'go-boards', group: 'Navigation', label: 'Go to boards', keywords: 'kanban', icon: <IconBoard />, shortcut: ['G', 'K'], run: () => go(p.boardsHref) },
@@ -155,8 +150,7 @@ export function CommandMenu({ orgs, activeOrg, activeProject, isAdmin, composeHa
     if (activeOrg) {
       const o = activeOrg;
       list.push(
-        { id: 'go-workspaces', group: 'Navigation', label: 'Go to workspaces', keywords: o.name, icon: <IconWorkspaces />, shortcut: ['G', 'W'], run: () => go(o.href) },
-        { id: 'go-challenges', group: 'Navigation', label: 'Go to daily challenges', keywords: 'today picks', icon: <IconFlag />, shortcut: ['G', 'T'], run: () => go(o.challengesHref) },
+        { id: 'go-workspaces', group: 'Navigation', label: 'Go to workspaces & projects', keywords: 'set up new create', icon: <IconWorkspaces />, shortcut: ['G', 'W'], run: () => go(o.projectsHref) },
         { id: 'go-settings', group: 'Navigation', label: 'Go to settings', keywords: 'members organization', icon: <IconSettings />, shortcut: ['G', 'S'], run: () => go(o.settingsHref) },
       );
     }
@@ -177,7 +171,7 @@ export function CommandMenu({ orgs, activeOrg, activeProject, isAdmin, composeHa
           label: `Create new issue in ${project.name}`,
           keywords: `${project.key} new add ticket`,
           icon: <IconCompose />,
-          run: () => compose(project),
+          run: () => requestCompose({ projectId: project.id }),
         });
       }
     }
@@ -190,7 +184,7 @@ export function CommandMenu({ orgs, activeOrg, activeProject, isAdmin, composeHa
         label: `Switch to ${org.name}`,
         keywords: 'organization workspace',
         icon: <IconWorkspaces />,
-        run: () => go(org.href),
+        run: () => go(org.issuesHref),
       });
     }
 
@@ -215,33 +209,35 @@ export function CommandMenu({ orgs, activeOrg, activeProject, isAdmin, composeHa
     });
 
     return list;
-  }, [activeOrg, activeProject, compose, go, isAdmin, orgs, projects]);
+  }, [activeOrg, activeProject, go, isAdmin, orgs, projects]);
 
   const visible = useMemo(() => {
-    // With no active project and several to choose from, the generic entry only
-    // reopens this chooser. With one project it is the only entry there is.
-    const genericCompose = Boolean(activeProject) || projects.length === 1;
-    const pool = composeOnly
-      ? commands.filter((command) => command.id.startsWith('compose') && (genericCompose || command.id !== 'compose'))
-      : commands;
-    const filtered = pool.filter((command) => matches(command, query.trim()));
+    const filtered = commands.filter((command) => matches(command, query.trim()));
     // A free-text search of the issues, offered whenever there is text -- after
     // the commands that match, so Enter still runs the command being typed.
-    if (query.trim() && activeProject) {
-      const q = query.trim();
-      const target = activeProject;
+    const q = query.trim();
+    if (q && activeProject) {
+      filtered.push({
+        id: 'search-project',
+        group: 'Search',
+        label: `Search ${activeProject.name} for “${q}”`,
+        icon: <IconSearch />,
+        run: () => go(`${activeProject.issuesHref}?tab=all&q=${encodeURIComponent(q)}`),
+      });
+    }
+    if (q && activeOrg) {
       filtered.push({
         id: 'search-issues',
         group: 'Search',
-        label: `Search issues for “${q}”`,
+        label: `Search all issues for “${q}”`,
         icon: <IconSearch />,
-        run: () => go(`${target.issuesHref}?tab=all&q=${encodeURIComponent(q)}`),
+        run: () => go(`${activeOrg.issuesHref}?q=${encodeURIComponent(q)}`),
       });
     }
     return filtered;
-  }, [activeProject, commands, composeOnly, go, projects, query]);
+  }, [activeOrg, activeProject, commands, go, query]);
 
-  useEffect(() => setActiveIndex(0), [query, composeOnly, open]);
+  useEffect(() => setActiveIndex(0), [query, open]);
 
   function runCommand(command: Command) {
     setOpen(false);
@@ -263,12 +259,8 @@ export function CommandMenu({ orgs, activeOrg, activeProject, isAdmin, composeHa
   }, [commands]);
 
   useEffect(() => {
-    const onOpen = (event: Event) => {
-      const detail = (event as CustomEvent<unknown>).detail;
-      openMenu(detail === 'compose' ? 'compose' : undefined);
-    };
-    window.addEventListener(OPEN_COMMAND_MENU_EVENT, onOpen);
-    return () => window.removeEventListener(OPEN_COMMAND_MENU_EVENT, onOpen);
+    window.addEventListener(OPEN_COMMAND_MENU_EVENT, openMenu);
+    return () => window.removeEventListener(OPEN_COMMAND_MENU_EVENT, openMenu);
   }, [openMenu]);
 
   useEffect(() => {
@@ -319,7 +311,7 @@ export function CommandMenu({ orgs, activeOrg, activeProject, isAdmin, composeHa
       }
       if (key === 'c' && !event.shiftKey && projects.length > 0) {
         event.preventDefault();
-        compose(null);
+        requestCompose();
       }
     }
 
@@ -330,7 +322,7 @@ export function CommandMenu({ orgs, activeOrg, activeProject, isAdmin, composeHa
       window.removeEventListener('keydown', onKeyDown, true);
       if (pendingG !== null) window.clearTimeout(pendingG);
     };
-  }, [compose, helpOpen, open, openMenu, projects.length, shortcutTable]);
+  }, [helpOpen, open, openMenu, projects.length, shortcutTable]);
 
   // Keep the highlighted row in view while arrowing through a long list.
   useEffect(() => {
@@ -366,17 +358,11 @@ export function CommandMenu({ orgs, activeOrg, activeProject, isAdmin, composeHa
           }
         >
           <Dialog aria-label="Command menu" className="outline-hidden">
-            {activeProject || composeOnly ? (
+            {activeProject ? (
               <div className="flex items-center gap-1.5 px-4 pt-3">
                 <span className="flex h-6 items-center gap-1.5 rounded-md bg-tertiary px-2 text-xs font-medium text-secondary">
-                  {composeOnly ? (
-                    'New issue'
-                  ) : activeProject ? (
-                    <>
-                      <ProjectGlyph projectKey={activeProject.key} className="size-3" />
-                      {activeProject.name}
-                    </>
-                  ) : null}
+                  <ProjectGlyph projectKey={activeProject.key} className="size-3" />
+                  {activeProject.name}
                 </span>
               </div>
             ) : null}
@@ -387,7 +373,7 @@ export function CommandMenu({ orgs, activeOrg, activeProject, isAdmin, composeHa
               aria-controls="command-menu-list"
               aria-activedescendant={visible[activeIndex] ? `command-${visible[activeIndex].id}` : undefined}
               aria-label="Type a command or search"
-              placeholder={composeOnly ? 'Create a new issue in…' : 'Type a command or search…'}
+              placeholder="Type a command or search…"
               value={query}
               onChange={(event) => setQuery(event.target.value)}
               onKeyDown={(event) => {
@@ -490,16 +476,18 @@ const SHORTCUT_GROUPS: Array<{ title: string; items: Array<{ label: string; keys
   {
     title: 'Navigation',
     items: [
+      { label: 'Go to issues', keys: ['G', 'I'] },
+      { label: 'Go to my focus', keys: ['G', 'F'] },
+      { label: 'Go to my issues', keys: ['G', 'M'] },
       { label: 'Go to active issues', keys: ['G', 'A'] },
       { label: 'Go to backlog', keys: ['G', 'B'] },
-      { label: 'Go to all issues', keys: ['G', 'E'] },
+      { label: 'Go to all project issues', keys: ['G', 'E'] },
       { label: 'Go to current cycle', keys: ['G', 'V'] },
       { label: 'Go to cycles', keys: ['G', 'C'] },
       { label: 'Go to boards', keys: ['G', 'K'] },
       { label: 'Go to documents', keys: ['G', 'D'] },
       { label: 'Go to project home', keys: ['G', 'H'] },
-      { label: 'Go to workspaces', keys: ['G', 'W'] },
-      { label: 'Go to daily challenges', keys: ['G', 'T'] },
+      { label: 'Go to workspaces & projects', keys: ['G', 'W'] },
       { label: 'Go to settings', keys: ['G', 'S'] },
     ],
   },

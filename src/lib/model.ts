@@ -48,6 +48,29 @@ export const STATE_GROUP_RANK: Record<WorkflowStateType, number> = {
 };
 
 /**
+ * One group per state TYPE, in board order, for a view that spans projects.
+ *
+ * Every project owns its own states, so two projects' "In Progress" are two
+ * different ids and cannot head one column. The type is the one vocabulary they
+ * all share, so a cross-project view groups by it, and a drop into a group
+ * resolves back to a state of that type in the issue's OWN project.
+ */
+export const STATE_TYPE_GROUPS = [
+  { type: WorkflowStateType.BACKLOG, name: 'Backlog', color: 'gray' },
+  { type: WorkflowStateType.UNSTARTED, name: 'Todo', color: 'gray' },
+  { type: WorkflowStateType.STARTED, name: 'In Progress', color: 'warning' },
+  { type: WorkflowStateType.COMPLETED, name: 'Done', color: 'brand' },
+  { type: WorkflowStateType.CANCELED, name: 'Canceled', color: 'gray' },
+] as const;
+
+/** True when a project calls this state what the group of its type is called. */
+export function isStockStateName(state: { name: string; type: WorkflowStateType }): boolean {
+  const plain = (name: string) => name.toLowerCase().replace(/[^a-z]/g, '');
+  const group = STATE_TYPE_GROUPS.find(({ type }) => type === state.type);
+  return group !== undefined && plain(group.name) === plain(state.name);
+}
+
+/**
  * Which state types each tab of the issues list admits.
  *
  * This is the ONLY definition of what "active" means. Anything that needs to

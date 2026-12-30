@@ -89,7 +89,9 @@ export const IconRepeat = make([
   'M4.5 14.25 2.25 12 4.5 9.75',
   'M13.75 8.75v.75A2.5 2.5 0 0 1 11.25 12h-9',
 ]);
-export const IconFlag = make(['M3.75 14V2.25', 'M3.75 2.75h8.5L10.5 5.75l1.75 3h-8.5']);
+const STAR = 'm8 1.9 1.88 3.82 4.22.61-3.05 2.97.72 4.2L8 11.52 4.23 13.5l.72-4.2L1.9 6.33l4.22-.61z';
+export const IconStar = make([STAR]);
+export const IconStarFilled = make([STAR], { filled: true });
 export const IconWorkspaces = make([
   'M2.5 2.5h4.25v4.25H2.5z',
   'M9.25 2.5h4.25v4.25H9.25z',

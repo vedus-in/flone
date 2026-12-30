@@ -52,6 +52,8 @@ type PropertyPickerProps = {
    * page with one picker per property -- the issue page, not a board of cards.
    */
   hotkey?: boolean;
+  /** Start open, for a caller that mounts the picker on the first click. */
+  defaultOpen?: boolean;
   onSelect: (id: string) => void;
   /** Trigger content. The trigger itself is a plain button. */
   children: ReactNode;
@@ -77,6 +79,7 @@ export function PropertyPicker({
   placeholder,
   shortcutHint,
   hotkey = false,
+  defaultOpen = false,
   onSelect,
   children,
   triggerClassName,
@@ -88,7 +91,7 @@ export function PropertyPicker({
   );
   // Controlled solely so the digit shortcut below can dismiss the popup;
   // item clicks and Escape already close it on their own.
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(defaultOpen);
   useHotkey(hotkey ? shortcutHint : null, useCallback(() => setOpen(true), []));
 
   return (

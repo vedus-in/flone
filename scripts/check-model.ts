@@ -17,12 +17,11 @@
  *      windows tile without gap or overlap. If that stops holding, the same
  *      sprint gets two rows and every burndown splits in half.
  *
- *   4. The Daily Challenges columns. They are state TYPES, because a board
- *      spanning projects has no state id that means the same thing twice. Every
- *      type must be admitted by exactly one column or a picked issue becomes
- *      invisible on a board it cannot be removed from, and exactly one column
- *      must write no status at all -- if Completed ever gained one, clearing a
- *      card off your own board would silently change it on everyone else's.
+ *   4. The organization's Issues page. Its groups and columns are state TYPES,
+ *      because a view spanning projects has no state id that means the same
+ *      thing twice: a type in no group is an issue that exists and is listed
+ *      nowhere. And the whole view lives in the query string, so a filter the
+ *      parser reads but the link builder drops comes undone on the next click.
  *
  *   5. Recurring ticket occurrence arithmetic. The tick advances a template
  *      with the value `nextOccurrence` returns, so a result that is not
@@ -62,11 +61,13 @@ import { z } from 'zod';
 import {
   ISSUE_TABS,
   STATE_GROUP_RANK,
+  STATE_TYPE_GROUPS,
   TAB_STATE_TYPES,
   inferStateType,
   isAbandoned,
   isDone,
   isOpen,
+  isStockStateName,
   sortStatesForBoard,
   sortStatesForList,
   stampsFor,
@@ -79,13 +80,14 @@ import {
   isoWeekday,
   DAY_MS,
 } from '../src/lib/cycle-math.ts';
+import { positionWrites } from '../src/lib/focus.ts';
 import {
-  CHALLENGE_COLUMNS,
-  challengeColumn,
-  positionWrites,
-  columnForStateType,
-  isClearingColumn,
-} from '../src/lib/challenges.ts';
+  VIEW_TABS,
+  VIEW_TAB_TYPES,
+  issueKeyOf,
+  issueViewQuery,
+  parseIssueView,
+} from '../src/lib/issue-view.ts';
 import {
   MAX_TZ_OFFSET_MINUTES,
   TICKET_REPEAT_LABEL,
@@ -428,54 +430,60 @@ ok('a zero-length window reports complete rather than dividing by zero', () => {
   assert.equal(cycleProgress({ startsAt: instant, endsAt: instant }, instant), 1);
 });
 
-console.log('\ndaily challenges');
+console.log('\norganization issues');
 
-ok('every state type is admitted by exactly one column', () => {
-  // The invariant the whole board rests on. A type admitted by NO column would
-  // strand a picked issue -- invisible, and so impossible to clear -- and a type
-  // admitted by two would make the same card appear twice.
+/** What the page sees after following a link: the query string, parsed again. */
+const follow = (query: string, remembered?: string) =>
+  parseIssueView(Object.fromEntries(new URLSearchParams(query)), remembered);
+
+ok('every state type has exactly one group, and a tab that shows it', () => {
   for (const type of ALL_TYPES) {
-    const admitting = CHALLENGE_COLUMNS.filter((column) => column.admits.includes(type));
-    assert.equal(admitting.length, 1, `${type} is admitted by ${admitting.length} columns`);
-    assert.equal(columnForStateType(type), admitting[0].id);
+    const groups = STATE_TYPE_GROUPS.filter((group) => group.type === type);
+    assert.equal(groups.length, 1, `${type} has ${groups.length} groups`);
+  }
+  // The tabs a person lands on and narrows to their own show everything.
+  for (const tab of ['all', 'focus', 'mine'] as const) {
+    assert.deepEqual([...VIEW_TAB_TYPES[tab]].sort(), [...ALL_TYPES].sort());
   }
 });
 
-ok('exactly one column writes no status, and it is Completed', () => {
-  // If Completed ever gained a `sets`, dropping a card there would silently
-  // change the issue on its own project's board -- the one thing this feature
-  // promises it will not do.
-  const clearing = CHALLENGE_COLUMNS.filter(isClearingColumn);
-  assert.equal(clearing.length, 1);
-  assert.equal(clearing[0].id, 'completed');
-  assert.deepEqual(clearing[0].admits, []);
+ok('a state is named on its row only when the heading does not already say it', () => {
+  for (const { type, name } of STATE_TYPE_GROUPS) assert.ok(isStockStateName({ name, type }));
+  assert.equal(isStockStateName({ name: 'In Review', type: 'STARTED' }), false);
+  // The right words on the wrong type are still worth showing.
+  assert.equal(isStockStateName({ name: 'Done', type: 'STARTED' }), false);
 });
 
-ok('a column that sets a type also admits it, so a card lands where it was dropped', () => {
-  for (const column of CHALLENGE_COLUMNS) {
-    if (column.sets === null) continue;
-    assert.ok(
-      column.admits.includes(column.sets),
-      `${column.id} writes ${column.sets} but does not show it`,
-    );
-  }
+ok('every filter survives a round trip through its own link', () => {
+  const view = follow('tab=mine&project=p1&workspace=w1&assignee=u1&priority=URGENT&q=a+%26+b');
+  assert.deepEqual(follow(issueViewQuery(view)), view);
+  // Changing one leaves the rest, and null takes one off.
+  assert.deepEqual(follow(issueViewQuery(view, { priority: 'LOW' })), { ...view, priority: 'LOW' });
+  assert.deepEqual(follow(issueViewQuery(view, { project: null })), { ...view, projectId: null });
+  for (const tab of VIEW_TABS) assert.equal(follow(issueViewQuery(view, { tab })).tab, tab);
+  assert.equal(issueViewQuery(follow('')), '');
 });
 
-ok('the status a column writes is a real state type', () => {
-  for (const column of CHALLENGE_COLUMNS) {
-    if (column.sets === null) continue;
-    assert.ok((ALL_TYPES as readonly string[]).includes(column.sets));
-  }
+ok('junk in the address or the cookie falls back instead of failing', () => {
+  const plain = follow('');
+  assert.deepEqual([plain.tab, plain.layout, plain.grouping], ['all', 'list', 'status']);
+  assert.deepEqual(follow('tab=nope&priority=9&layout=x&group=__proto__&q=+', '.'), plain);
+  assert.deepEqual(follow('', 'toString.constructor'), plain);
 });
 
-ok('challengeColumn accepts every id and rejects anything else', () => {
-  for (const column of CHALLENGE_COLUMNS) {
-    assert.equal(challengeColumn(column.id)?.id, column.id);
+ok('layout and grouping come from the link first, then from what was remembered', () => {
+  const remembered = follow('', 'board.project');
+  assert.deepEqual([remembered.layout, remembered.grouping], ['board', 'project']);
+  assert.equal(follow('layout=list', 'board.project').layout, 'list');
+  // Other links stay silent about it, or a shared one would impose its layout.
+  assert.equal(issueViewQuery(remembered, { tab: 'focus' }), '?tab=focus');
+});
+
+ok('an issue ID is recognised, and an ordinary search is not', () => {
+  assert.deepEqual(issueKeyOf(' eng-12 '), { key: 'ENG', number: 12 });
+  for (const text of ['fix login', 'ENG-', 'ENG-12 crash', '-12', 'E-1', '2FA-1']) {
+    assert.equal(issueKeyOf(text), null, text);
   }
-  // A forged column id from the drop handler must not resolve to a real column.
-  assert.equal(challengeColumn('COMPLETED'), null);
-  assert.equal(challengeColumn(''), null);
-  assert.equal(challengeColumn('__proto__'), null);
 });
 
 ok('a reorder numbers by arrangement and writes in id order', () => {

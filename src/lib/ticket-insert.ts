@@ -46,6 +46,8 @@ export type InsertTicketInput = {
   dueDate?: Date | null;
   /** The session user for a hand-filed issue; the template's creator for a spawn. */
   createdById: string;
+  /** Also put it on the creator's own Focus list. */
+  focus?: boolean;
 };
 
 /**
@@ -124,6 +126,7 @@ export async function insertTicket(input: InsertTicketInput): Promise<{ number: 
             completedAt: stamps.completedAt,
             ...(labelIds.length > 0 ? { labels: { connect: labelIds.map((id) => ({ id })) } } : {}),
             createdById: input.createdById,
+            ...(input.focus ? { challengePicks: { create: { userId: input.createdById } } } : {}),
           },
           select: { number: true },
         });

@@ -26,7 +26,7 @@ import {
   boardPath,
   boardsPath,
   issuesPath,
-  orgPath,
+  orgProjectsPath,
   projectPath,
   projectSettingsPath,
   requireBoard,
@@ -38,7 +38,6 @@ import {
   runAction,
   viewsPath,
   visibleProject,
-  workspacePath,
 } from '@/lib/authz';
 import { ERRORS, fail, ok, type ActionResult } from '@/lib/result';
 import { INVALID_INPUT, field, fieldErrorsOf, optionalField } from '@/lib/action-input';
@@ -115,7 +114,7 @@ export async function updateProject(
     });
 
     revalidatePath(projectPath(ctx.org, ctx.project));
-    revalidatePath(orgPath(ctx.org));
+    revalidatePath(orgProjectsPath(ctx.org));
     return ok('Project updated.');
   });
 }
@@ -172,9 +171,7 @@ export async function moveProjectToWorkspace(input: {
     });
 
     revalidatePath('/', 'layout');
-    revalidatePath(orgPath(ctx.org));
-    revalidatePath(workspacePath(ctx.org, ctx.workspace));
-    revalidatePath(workspacePath(ctx.org, destination));
+    revalidatePath(orgProjectsPath(ctx.org));
     if (parsed.data.follow) {
       nav.to = projectPath(ctx.org, { ...ctx.project, workspaceSlug: destination.slug });
     }
@@ -220,8 +217,8 @@ export async function deleteProject(
       where: visibleProject(ctx.user.id, { id: ctx.project.id }),
     });
 
-    revalidatePath(orgPath(ctx.org));
-    nav.to = orgPath(ctx.org);
+    revalidatePath(orgProjectsPath(ctx.org));
+    nav.to = orgProjectsPath(ctx.org);
     return ok();
   });
 

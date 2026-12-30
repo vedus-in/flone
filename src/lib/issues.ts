@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { Priority, Prisma, type WorkflowStateType } from '@prisma/client';
+import { Priority, Prisma, WorkflowStateType } from '@prisma/client';
 
 import { prisma } from '@/lib/db';
 import { boardPath, ticketPath, visibleProject, type OrgRef, type ProjectRef } from '@/lib/authz';
@@ -134,6 +134,74 @@ export type IssueRow = {
   canDelete: boolean;
 };
 
+/**
+ * What every issue row is read with. One select for the project's list and the
+ * organization's, so a chip cannot show up on one and go missing on the other.
+ */
+export const ISSUE_SELECT = {
+  id: true,
+  number: true,
+  title: true,
+  priority: true,
+  dueDate: true,
+  updatedAt: true,
+  createdById: true,
+  state: { select: { id: true, name: true, type: true, color: true } },
+  assignee: { select: { name: true } },
+  board: { select: { id: true, name: true, color: true } },
+  cycle: { select: { number: true } },
+  labels: {
+    orderBy: [{ name: 'asc' }],
+    select: { id: true, name: true, color: true },
+  },
+  parent: { select: { number: true, title: true } },
+  _count: { select: { comments: true, children: true } },
+} satisfies Prisma.TicketSelect;
+
+type SelectedIssue = Prisma.TicketGetPayload<{ select: typeof ISSUE_SELECT }>;
+
+/** Shapes one selected issue for display. Pure, given the instant today began. */
+export function toIssueRow(
+  row: SelectedIssue,
+  ctx: { user: { id: string }; org: OrgRef; project: ProjectRef; role: string },
+  childProgress: Map<string, { done: number; total: number }>,
+  startOfToday: Date,
+): IssueRow {
+  return {
+    id: row.id,
+    number: row.number,
+    label: `${ctx.project.key}-${row.number}`,
+    title: row.title,
+    href: ticketPath(ctx.org, ctx.project, row.number),
+    priority: row.priority,
+    state: row.state,
+    board: row.board ? { ...row.board, href: boardPath(ctx.org, ctx.project, row.board) } : null,
+    cycleNumber: row.cycle?.number ?? null,
+    labels: row.labels,
+    assigneeName: row.assignee?.name ?? null,
+    parent: row.parent
+      ? {
+          number: row.parent.number,
+          title: row.parent.title,
+          href: ticketPath(ctx.org, ctx.project, row.parent.number),
+        }
+      : null,
+    childProgress: childProgress.get(row.id) ?? null,
+    commentCount: row._count.comments,
+    dueDateLabel: row.dueDate ? formatDay(row.dueDate) : null,
+    overdue: row.dueDate ? row.dueDate < startOfToday : false,
+    updatedLabel: formatDay(row.updatedAt),
+    canDelete: ctx.role === 'ADMIN' || ctx.role === 'OWNER' || row.createdById === ctx.user.id,
+  };
+}
+
+/** Midnight UTC today: a due date before it is overdue. */
+export function utcToday(): Date {
+  const day = new Date();
+  day.setUTCHours(0, 0, 0, 0);
+  return day;
+}
+
 export type IssueGroup = {
   state: { id: string; name: string; type: WorkflowStateType; color: string };
   issues: IssueRow[];
@@ -223,26 +291,7 @@ export async function loadIssues(
       where,
       orderBy: TICKET_ORDER,
       take: take + 1,
-      select: {
-        id: true,
-        number: true,
-        title: true,
-        priority: true,
-        dueDate: true,
-        updatedAt: true,
-        createdById: true,
-        stateId: true,
-        cycleId: true,
-        assignee: { select: { name: true } },
-        board: { select: { id: true, name: true, color: true } },
-        cycle: { select: { number: true } },
-        labels: {
-          orderBy: [{ name: 'asc' }],
-          select: { id: true, name: true, color: true },
-        },
-        parent: { select: { number: true, title: true } },
-        _count: { select: { comments: true, children: true } },
-      },
+      select: ISSUE_SELECT,
     }),
     prisma.ticket.count({ where }),
   ]);
@@ -251,51 +300,15 @@ export async function loadIssues(
   const visible = truncated ? rows.slice(0, take) : rows;
 
   const childProgress = await loadChildProgress(
-    projectId,
     visible.filter((row) => row._count.children > 0).map((row) => row.id),
   );
-
-  const startOfToday = new Date();
-  startOfToday.setUTCHours(0, 0, 0, 0);
-  const privileged = ctx.role === 'ADMIN' || ctx.role === 'OWNER';
+  const startOfToday = utcToday();
 
   const byState = new Map<string, IssueRow[]>();
   for (const row of visible) {
-    const list = byState.get(row.stateId) ?? [];
-    list.push({
-      id: row.id,
-      number: row.number,
-      label: `${ctx.project.key}-${row.number}`,
-      title: row.title,
-      href: ticketPath(ctx.org, ctx.project, row.number),
-      priority: row.priority,
-      state: pickState(states, row.stateId),
-      board: row.board
-        ? {
-            id: row.board.id,
-            name: row.board.name,
-            color: row.board.color,
-            href: boardPath(ctx.org, ctx.project, row.board),
-          }
-        : null,
-      cycleNumber: row.cycle?.number ?? null,
-      labels: row.labels,
-      assigneeName: row.assignee?.name ?? null,
-      parent: row.parent
-        ? {
-            number: row.parent.number,
-            title: row.parent.title,
-            href: ticketPath(ctx.org, ctx.project, row.parent.number),
-          }
-        : null,
-      childProgress: childProgress.get(row.id) ?? null,
-      commentCount: row._count.comments,
-      dueDateLabel: row.dueDate ? formatDay(row.dueDate) : null,
-      overdue: row.dueDate ? row.dueDate < startOfToday : false,
-      updatedLabel: formatDay(row.updatedAt),
-      canDelete: privileged || row.createdById === ctx.user.id,
-    });
-    byState.set(row.stateId, list);
+    const list = byState.get(row.state.id) ?? [];
+    list.push(toIssueRow(row, ctx, childProgress, startOfToday));
+    byState.set(row.state.id, list);
   }
 
   const groups = sortStatesForList(states)
@@ -310,49 +323,30 @@ export async function loadIssues(
   return { groups, total, truncated };
 }
 
-function pickState(
-  states: Array<{ id: string; name: string; type: WorkflowStateType; color: string }>,
-  stateId: string,
-) {
-  const found = states.find((state) => state.id === stateId);
-  // Unreachable: the query constrained `stateId` to exactly this set.
-  if (!found) throw new Error('state missing from its own constraint');
-  return { id: found.id, name: found.name, type: found.type, color: found.color };
-}
-
 /**
  * Done / total sub-issue counts for the parents in view.
  *
  * Two grouped counts rather than fetching every child of every row: a list of
  * 500 epics would otherwise pull thousands of children in just to render
- * "13/19".
+ * "13/19". `parentIds` must come from rows the caller was authorized to read; a
+ * sub-issue always shares its parent's project.
  */
-async function loadChildProgress(
-  projectId: string,
+export async function loadChildProgress(
   parentIds: string[],
 ): Promise<Map<string, { done: number; total: number }>> {
   const out = new Map<string, { done: number; total: number }>();
   if (parentIds.length === 0) return out;
 
-  const doneStates = await prisma.workflowState.findMany({
-    where: { projectId },
-    select: { id: true, type: true },
-  });
-  const doneIds = doneStates.filter((state) => isDone(state.type)).map((state) => state.id);
+  const doneTypes = Object.values(WorkflowStateType).filter(isDone);
+  const children: Prisma.TicketWhereInput = { parentId: { in: parentIds } };
 
   const [totals, dones] = await Promise.all([
+    prisma.ticket.groupBy({ by: ['parentId'], where: children, _count: { _all: true } }),
     prisma.ticket.groupBy({
       by: ['parentId'],
-      where: { projectId, parentId: { in: parentIds } },
+      where: { ...children, state: { type: { in: doneTypes } } },
       _count: { _all: true },
     }),
-    doneIds.length > 0
-      ? prisma.ticket.groupBy({
-          by: ['parentId'],
-          where: { projectId, parentId: { in: parentIds }, stateId: { in: doneIds } },
-          _count: { _all: true },
-        })
-      : Promise.resolve([]),
   ]);
 
   for (const row of totals) {

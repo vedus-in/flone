@@ -1,3 +1,5 @@
+import type { Priority, WorkflowStateType } from '@prisma/client';
+
 /**
  * Window events the app shell and the pages use to reach each other.
  *
@@ -9,17 +11,47 @@
 
 export const OPEN_NAV_EVENT = 'flone:open-nav';
 export const OPEN_COMMAND_MENU_EVENT = 'flone:open-command-menu';
-/** Handled by a mounted `IssueComposer`; `preventDefault()` marks it handled. */
+/** Handled by the shell's one `IssueComposer`, on every page. */
 export const COMPOSE_EVENT = 'flone:compose';
-/** Put on a project URL to open its composer on arrival. */
-export const COMPOSE_HASH = '#new-issue';
 
-/** What a compose request may preset. */
-export type ComposeDetail = { stateId?: string };
+/** What a new issue starts out as. Anything left out gets the usual default. */
+export type ComposeDetail = {
+  projectId?: string;
+  /** One of the project's own states... */
+  stateId?: string;
+  /** ...or, from a view that spans projects, whichever of its states fits. */
+  stateType?: WorkflowStateType;
+  priority?: Priority;
+  assigneeId?: string;
+  boardId?: string;
+  cycleId?: string;
+  /** Put it on the author's own Focus list as well. */
+  focus?: boolean;
+};
 
-/** Dispatches the compose event; true when a mounted composer took it. */
-export function requestCompose(detail: ComposeDetail = {}): boolean {
-  const event = new CustomEvent<ComposeDetail>(COMPOSE_EVENT, { cancelable: true, detail });
-  window.dispatchEvent(event);
-  return event.defaultPrevented;
+/**
+ * What the page on screen would file a new issue as: this board, this cycle,
+ * this filter. A page registers it, so `C` and the sidebar's button start in the
+ * same place the page's own "New issue" does.
+ */
+let pageDefaults: ComposeDetail = {};
+
+export function setComposeDefaults(defaults: ComposeDetail): () => void {
+  pageDefaults = defaults;
+  return () => {
+    // A page that has already been replaced must not clear its successor's.
+    if (pageDefaults === defaults) pageDefaults = {};
+  };
+}
+
+/** Opens the composer, on the page's defaults with `detail` laid over them. */
+export function requestCompose(detail: ComposeDetail = {}): void {
+  const elsewhere = detail.projectId !== undefined && detail.projectId !== pageDefaults.projectId;
+  window.dispatchEvent(
+    new CustomEvent<ComposeDetail>(COMPOSE_EVENT, {
+      // A board, a cycle or a state belongs to one project, so none of the page's
+      // defaults survive being asked for a different one.
+      detail: elsewhere ? detail : { ...pageDefaults, ...detail },
+    }),
+  );
 }

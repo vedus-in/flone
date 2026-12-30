@@ -43,6 +43,7 @@ import {
   resendInvitation,
   revokeInvitation,
 } from './actions';
+import { SettingsTabs } from './settings-tabs';
 
 const DATE = new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeZone: 'UTC' });
 
@@ -144,6 +145,7 @@ export default async function OrganizationSettingsPage({
   return (
     <>
       <PageBar crumbs={[{ label: 'Settings', icon: <IconSettings className="size-3.5 text-tertiary" /> }]} />
+      <SettingsTabs org={ctx.org} active="general" />
       <PageBody className="flex flex-col gap-8">
         <header className="flex items-center justify-between gap-4">
           <div className="flex min-w-0 items-center gap-3">

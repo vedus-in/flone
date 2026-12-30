@@ -39,7 +39,7 @@
 //
 // `position` is never unique-constrained. It is a sort hint (SPEC §6.10),
 // dense within a (projectId, stateId) pair on Ticket, and across one person's
-// whole Daily Challenges board on ChallengePick.
+// whole Focus list on ChallengePick.
 
 generator client {
   provider      = "prisma-client-js"
@@ -496,25 +496,18 @@ enum Priority {
   URGENT
 }
 
-/// One issue on one person's Daily Challenges board.
+/// One issue on one person's Focus list. Named for the Daily Challenges board it
+/// was built for; renaming the table would be a migration that buys nothing.
 ///
-/// PURELY ADDITIVE. Nothing about picking or clearing a challenge writes to
-/// `Ticket`, so a challenge board cannot change what any other view shows. The
-/// single write the feature makes to shared data is the status change a column
-/// move performs, and that goes through the same `setIssueState` the project
-/// board already calls -- which is why the two can never disagree. There is no
-/// second copy of a status to keep in sync, because an issue has exactly one and
-/// it belongs to the Project (see `WorkflowState`).
+/// PURELY ADDITIVE. Starring an issue or taking the star off writes nothing to
+/// `Ticket`, so one person's Focus cannot change what any other view shows.
 ///
 /// Deliberately NOT a `Board`: `Ticket.boardId` is single-valued, so filing an
-/// issue under a challenge board would take it OFF the board it belongs to --
-/// the exact opposite of cherry-picking. And deliberately not a `Label`: labels
-/// are per-project and shared by everyone, where a pick is per-person and spans
-/// every project in the organization.
+/// issue under a personal board would take it OFF the board it belongs to. And
+/// deliberately not a `Label`: labels are per-project and shared by everyone,
+/// where a star is per-person and spans every project in the organization.
 ///
-/// No `date` column, and no scheduler. "Daily" is the habit, not the mechanism:
-/// a pick sits here until its owner drops it in the Completed column. That also
-/// means there is no timezone to argue about.
+/// No `date` column, and no scheduler: a star stays until its owner takes it off.
 model ChallengePick {
   id        String   @id @default(cuid())
   userId    String
@@ -523,16 +516,16 @@ model ChallengePick {
   ticket    Ticket   @relation(fields: [ticketId], references: [id], onDelete: Cascade)
   createdAt DateTime @default(now())
 
-  /// Where this card sits on the owner's board, read top-left to bottom-right
-  /// across ALL columns -- picks span projects, so `Ticket.position` (dense per
-  /// project and state) cannot say it. Defaults to 0, which leaves a board
+  /// Where this issue sits in the owner's list, read top-left to bottom-right
+  /// across ALL columns of its board -- stars span projects, so `Ticket.position` (dense per
+  /// project and state) cannot say it. Defaults to 0, which leaves a list
   /// nobody has dragged sorted by priority, exactly as before.
   position  Int      @default(0)
 
   /// One pick per person per issue, so picking something twice is a no-op rather
   /// than a duplicate card. Per the index rationale at the top of this file
   /// `userId` gets no index of its own -- it leads this pair -- while `ticketId`
-  /// leads nothing and is what the "already on your board?" search filter walks.
+  /// leads nothing and is what every list walks to know which rows are starred.
   @@unique([userId, ticketId])
   @@index([ticketId])
 }
@@ -607,8 +600,8 @@ enum TicketRepeat {
 /// NO `stateId`. The state a spawned ticket lands in is resolved per spawn from
 /// the project's own states (`defaultComposeState`), because a stored state id
 /// is a reference a deleted or renamed state turns into a dangling pointer the
-/// scheduler trips over at 3am. Same indirection, same reason, as the Daily
-/// Challenges board resolving columns by state TYPE.
+/// scheduler trips over at 3am. Same indirection, same reason, as the
+/// organization's Issues board resolving columns by state TYPE.
 ///
 /// `tzOffsetMinutes` is `Date.prototype.getTimezoneOffset()` from the creator's
 /// browser, with the DST ceiling `src/lib/schedule-math.ts` accepts. It is

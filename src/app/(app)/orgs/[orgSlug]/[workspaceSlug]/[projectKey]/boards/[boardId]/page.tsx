@@ -1,16 +1,15 @@
 import { notFound } from 'next/navigation';
 
+import { NewIssueButton } from '@/components/compose';
 import { projectCrumb } from '@/components/crumbs';
 import { IconBoard } from '@/components/icons';
 import { PageBar, PageToolbar } from '@/components/page-bar';
 import { boardsPath, loadPage, requireBoardInPath, ticketPath, visibleProject } from '@/lib/authz';
 import { prisma } from '@/lib/db';
 import { sortStatesForBoard } from '@/lib/model';
-import { defaultComposeState } from '@/lib/states';
 import { TICKET_ORDER } from '@/lib/validation';
 import { loadWorkspace } from '@/lib/workspace';
 
-import { IssueComposer } from '../../issue-composer';
 import { BoardView, type BoardStateColumn } from './board-view';
 
 /**
@@ -120,7 +119,6 @@ export default async function BoardPage({ params }: { params: Promise<BoardParam
       })),
   }));
 
-  const composeState = defaultComposeState(workspace.states);
 
   return (
     <>
@@ -131,19 +129,7 @@ export default async function BoardPage({ params }: { params: Promise<BoardParam
           { label: ctx.board.name, icon: <IconBoard className="size-3.5 text-tertiary" /> },
         ]}
         actions={
-          composeState ? (
-            <IssueComposer
-              projectId={ctx.project.id}
-              projectKey={ctx.project.key}
-              states={workspace.states}
-              boards={workspace.boards}
-              cycles={workspace.cycles}
-              labels={workspace.labels}
-              members={workspace.members}
-              defaultStateId={composeState.id}
-              defaultBoardId={ctx.board.id}
-            />
-          ) : null
+          <NewIssueButton defaults={{ projectId: ctx.project.id, boardId: ctx.board.id }} />
         }
       />
 

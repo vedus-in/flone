@@ -289,26 +289,40 @@ export function IssueRowView({
   row,
   action,
   hideCycle = false,
+  lead,
+  priority,
+  status,
+  chips,
 }: {
   row: IssueRow;
   action?: React.ReactNode;
   /** For a list that is already one cycle's, where the chip says nothing. */
   hideCycle?: boolean;
+  /** Sits in the gutter left of the priority. */
+  lead?: React.ReactNode;
+  /** Replace the plain glyphs, where a list lets you change them in place. */
+  priority?: React.ReactNode;
+  status?: React.ReactNode;
+  /** Property chips ahead of the row's own, e.g. the project it is in. */
+  chips?: React.ReactNode;
 }) {
   return (
     <div
       className={cx(
-        'group/row @container/row relative mx-2 flex h-11 items-center gap-2 rounded-md ps-3 pe-2.5 transition-colors hover:bg-secondary sm:ps-[31px]',
+        'group/row @container/row relative mx-2 flex h-11 items-center gap-2 rounded-md pe-2.5 transition-colors hover:bg-secondary',
+        lead ? 'ps-[31px]' : 'ps-3 sm:ps-[31px]',
         // The keyboard position in the list: the row lights up, and an inset
         // ring makes it unmistakable for anyone who cannot see the wash.
         'has-[[data-row-link]:focus-visible]:bg-secondary has-[[data-row-link]:focus-visible]:ring-1 has-[[data-row-link]:focus-visible]:ring-focus-ring/60 has-[[data-row-link]:focus-visible]:ring-inset',
       )}
     >
-      <PriorityIcon priority={row.priority} />
+      {lead ? <span className="absolute start-1 flex">{lead}</span> : null}
+
+      {priority ?? <PriorityIcon priority={row.priority} />}
 
       <span className="w-[62px] shrink-0 truncate text-sm text-tertiary tabular-nums">{row.label}</span>
 
-      <StateIcon type={row.state.type} color={row.state.color} />
+      {status ?? <StateIcon type={row.state.type} color={row.state.color} />}
 
       <span className="flex min-w-0 flex-1 items-center gap-1.5 ps-1">
         <Link
@@ -332,6 +346,8 @@ export function IssueRowView({
       </span>
 
       <div className="hidden shrink-0 items-center gap-1.5 @2xl/row:flex">
+        {chips}
+
         {row.childProgress ? (
           <ProgressPie done={row.childProgress.done} total={row.childProgress.total} />
         ) : null}
@@ -413,42 +429,43 @@ function groupTint(color: string): string {
 }
 
 /**
- * A state group. `<details>` rather than React state: collapsing a group is
- * exactly what the element is for, it works before hydration, and it keeps this
- * whole file a Server Component. The header sticks under the page bar while
- * its rows scroll past, as Linear's does.
+ * One collapsible group of rows. `<details>` rather than React state: collapsing
+ * a group is exactly what the element is for, it works before hydration, and it
+ * keeps this whole file free of client code. The header sticks under the page
+ * bar while its rows scroll past, as Linear's does.
  */
-export function IssueGroupView({
-  group,
+export function IssueGroupFrame({
+  icon,
+  title,
+  count,
+  color = 'gray',
   action,
-  renderAction,
-  hideCycle,
+  children,
 }: {
-  group: IssueGroup;
+  icon: React.ReactNode;
+  title: string;
+  count: number;
+  /** A palette token; washes the header a few percent toward it. */
+  color?: string;
   /** Rendered in the group header, e.g. a "new issue in this state" button. */
   action?: React.ReactNode;
-  renderAction?: (row: IssueRow) => React.ReactNode;
-  hideCycle?: boolean;
+  children: React.ReactNode;
 }) {
   return (
     <details open className="group/details">
       <summary
-        style={{ backgroundColor: groupTint(group.state.color) }}
+        style={{ backgroundColor: groupTint(color) }}
         className="sticky top-11 z-20 mx-2 flex h-9 cursor-pointer list-none items-center gap-2 rounded-md ps-3.5 pe-2 outline-focus-ring focus-visible:outline-2 focus-visible:-outline-offset-2"
       >
         <svg viewBox="0 0 16 16" aria-hidden="true" className="size-3 text-quaternary transition-transform -rotate-90 group-open/details:rotate-0">
           <path d="M4.5 6.25h7L8 10.25z" fill="currentColor" />
         </svg>
-        <StateIcon type={group.state.type} color={group.state.color} />
-        <span className="text-sm font-medium text-primary">{group.state.name}</span>
-        <span className="text-sm text-tertiary tabular-nums">{group.issues.length}</span>
+        {icon}
+        <span className="text-sm font-medium text-primary">{title}</span>
+        <span className="text-sm text-tertiary tabular-nums">{count}</span>
         {action ? <span className="ms-auto flex">{action}</span> : null}
       </summary>
-      <div className="flex flex-col gap-px py-px">
-        {group.issues.map((row) => (
-          <IssueRowView key={row.id} row={row} action={renderAction?.(row)} hideCycle={hideCycle} />
-        ))}
-      </div>
+      <div className="flex flex-col gap-px py-px">{children}</div>
     </details>
   );
 }
@@ -478,13 +495,18 @@ export function IssueListView({
   return (
     <IssueListKeys className="flex flex-col gap-px">
       {groups.map((group) => (
-        <IssueGroupView
+        <IssueGroupFrame
           key={group.state.id}
-          group={group}
-          renderAction={renderAction}
+          icon={<StateIcon type={group.state.type} color={group.state.color} />}
+          title={group.state.name}
+          count={group.issues.length}
+          color={group.state.color}
           action={renderGroupAction?.(group)}
-          hideCycle={hideCycle}
-        />
+        >
+          {group.issues.map((row) => (
+            <IssueRowView key={row.id} row={row} action={renderAction?.(row)} hideCycle={hideCycle} />
+          ))}
+        </IssueGroupFrame>
       ))}
     </IssueListKeys>
   );
