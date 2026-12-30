@@ -35,7 +35,7 @@ import { INVALID_INPUT, fieldErrorsOf } from '@/lib/action-input';
 import { prisma } from '@/lib/db';
 import { placeDropped, positionWrites } from '@/lib/focus';
 import { isOpen } from '@/lib/model';
-import { FOCUS_ORDER, loadColumn } from '@/lib/org-issues';
+import { FINISHED_LIMIT, FOCUS_ORDER, OPEN_LIMIT, loadColumn } from '@/lib/org-issues';
 import { fail, ok, type ActionResult } from '@/lib/result';
 import { STATE_ORDER, cuid, slugSchema } from '@/lib/validation';
 
@@ -52,9 +52,9 @@ const ticketOnly = z.object({ ticketId: cuid });
 
 /**
  * The column a card was dropped in, as it now reads. Bounded like any other
- * client array.
+ * client array, by the most cards a board can show.
  */
-const column = z.array(cuid).max(500);
+const column = z.array(cuid).max(OPEN_LIMIT + FINISHED_LIMIT);
 
 /**
  * Persist a drop on the caller's OWN Focus list.
