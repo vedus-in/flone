@@ -9,9 +9,9 @@ import { orgPath, requireUser, runAction, type OrgRef } from '@/lib/authz';
 import { fail, ok, type ActionResult } from '@/lib/result';
 import {
   DEFAULT_WORKSPACE,
+  newSlugSchema,
   orgNameSchema,
   randomSlugSuffix,
-  slugSchema,
   slugify,
 } from '@/lib/validation';
 
@@ -34,7 +34,7 @@ const STEM_BUDGET = 34;
 
 const schema = z.object({
   name: orgNameSchema,
-  slug: slugSchema.optional(),
+  slug: newSlugSchema.optional(),
 });
 
 function fieldMessages(error: z.ZodError): Record<string, string> {

@@ -195,6 +195,11 @@ export const emailTokenSchema = z
 /** Login accepts any non-empty password so a short one still fails as a credential error. */
 export const loginPasswordSchema = z.string().min(1).max(200);
 
+/**
+ * A slug that names something already there. The denylist stays out of it: a row
+ * that took its slug before the word was reserved still has to be reachable, or
+ * nobody could rename it, delete it or add a project to it.
+ */
 export const slugSchema = z
   .string()
   .trim()
@@ -202,8 +207,13 @@ export const slugSchema = z
   .regex(
     /^[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])$/,
     'Use 2 to 40 lowercase letters, numbers or dashes.',
-  )
-  .refine((s) => !RESERVED_SLUGS.has(s), 'That URL is not available.');
+  );
+
+/** A slug someone is choosing for a new organization or workspace. */
+export const newSlugSchema = slugSchema.refine(
+  (s) => !RESERVED_SLUGS.has(s),
+  'That URL is not available.',
+);
 
 export const projectKeySchema = z
   .string()

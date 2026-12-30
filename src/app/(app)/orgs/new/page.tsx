@@ -75,7 +75,7 @@ export default async function NewOrganizationPage() {
                     id="org-slug"
                     name="slug"
                     maxLength={40}
-                    pattern="[a-z0-9][a-z0-9-]{0,38}[a-z0-9]"
+                    pattern="[a-z0-9][a-z0-9\-]{0,38}[a-z0-9]"
                     autoComplete="off"
                     placeholder="acme"
                     spellCheck={false}

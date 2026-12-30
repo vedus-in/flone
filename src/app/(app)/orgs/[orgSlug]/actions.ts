@@ -17,6 +17,7 @@ import {
 import { fail, ok, type ActionResult } from '@/lib/result';
 import {
   cuid,
+  newSlugSchema,
   randomSlugSuffix,
   slugSchema,
   slugify,
@@ -48,7 +49,7 @@ const STEM_BUDGET = 34;
 const schema = z.object({
   orgSlug: slugSchema,
   name: workspaceNameSchema,
-  slug: slugSchema.optional(),
+  slug: newSlugSchema.optional(),
 });
 
 function fieldMessages(error: z.ZodError): Record<string, string> {

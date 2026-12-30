@@ -123,7 +123,7 @@ function NewWorkspaceDialog({ org }: { org: OrgRef }) {
             id="workspace-slug"
             name="slug"
             maxLength={40}
-            pattern="[a-z0-9][a-z0-9-]{0,38}[a-z0-9]"
+            pattern="[a-z0-9][a-z0-9\-]{0,38}[a-z0-9]"
             title="2 to 40 lowercase letters, numbers or dashes"
             autoComplete="off"
             placeholder="platform"
