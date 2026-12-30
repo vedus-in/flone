@@ -9,7 +9,7 @@ import {
   dueDateFor,
   formatDateStamp,
   nextOccurrence,
-} from '@/lib/reminder-math';
+} from '@/lib/schedule-math';
 import { defaultComposeState, ensureDefaultStates } from '@/lib/states';
 import { insertTicket } from '@/lib/ticket-insert';
 
@@ -19,10 +19,8 @@ import { insertTicket } from '@/lib/ticket-insert';
  * Design: docs/superpowers/specs/2026-08-16-recurring-tickets-design.md
  *
  * Called by `/api/cron/reminders` and by nothing else -- the same route, because
- * the deployed cron has that URL baked in. Shaped line-for-line like
- * `runDueReminders` in `src/lib/reminders.ts`, deliberately: the arithmetic it
- * rests on is the pure, Node-testable `nextOccurrence` in
- * `src/lib/reminder-math.ts`, and this file is the part that talks to the
+ * the deployed cron has that URL baked in. The arithmetic it rests on is the pure, Node-testable `nextOccurrence` in
+ * `src/lib/schedule-math.ts`, and this file is the part that talks to the
  * database.
  *
  * THE ONE INVARIANT: a given occurrence of a given template produces AT MOST ONE
@@ -40,8 +38,7 @@ import { insertTicket } from '@/lib/ticket-insert';
  * gets asked about; a board that grows two identical tickets every morning gets
  * the feature turned off.
  *
- * The tick performs NO authorization, exactly as the reminders tick does not: it
- * acts on rows a member session already created inside a project it was already
+ * The tick performs NO authorization: it acts on rows a member session already created inside a project it was already
  * a member of, and it files a ticket that same member could have filed by hand.
  */
 
@@ -146,9 +143,8 @@ export async function runDueRecurringTickets(now: Date): Promise<RecurringTickRe
     // just this project, now that a project can be private. Either way they
     // spawn an UNASSIGNED ticket that sits on the board, not an error that kills
     // the batch and not a mail about an issue they cannot open. Applied after
-    // the claim rather than as a filter on the due query for the same reason the
-    // reminders tick applies its unverified-address rule there -- filtering in
-    // the query would leave the row permanently due and re-read by every tick
+    // the claim rather than as a filter on the due query because filtering
+    // in the query would leave the row permanently due and re-read by every tick
     // forever.
     const assigned = template.assigneeId
       ? await canSeeProject(template.project.id, template.assigneeId)
@@ -176,8 +172,7 @@ export async function runDueRecurringTickets(now: Date): Promise<RecurringTickRe
     result.spawned += 1;
 
     // App-wide rule, unbent: never send to an address nobody has confirmed. The
-    // never-mail-the-actor rule DOES bend, exactly as it does for reminders and
-    // for the same reason -- a template you set up and assigned to yourself
+    // never-mail-the-actor rule DOES bend: a template you set up and assigned to yourself
     // arriving silently would defeat the point, and at spawn time the actor is a
     // cron tick. An unassigned template mails nobody: the ticket on the board is
     // the notification surface.

@@ -6,13 +6,12 @@ import { Prisma, Role } from '@prisma/client';
 import { z } from 'zod';
 import { prisma } from '@/lib/db';
 import {
-  orgPath,
+  orgProjectsPath,
   projectPath,
   requireRole,
   requireUser,
   requireWorkspaceBySlug,
   runAction,
-  workspacePath,
 } from '@/lib/authz';
 import { fail, ok, type ActionResult } from '@/lib/result';
 import {
@@ -125,8 +124,7 @@ export async function createProject(
       });
 
       revalidatePath('/', 'layout');
-      revalidatePath(orgPath(ctx.org));
-      revalidatePath(workspacePath(ctx.org, ctx.workspace));
+      revalidatePath(orgProjectsPath(ctx.org));
       nav.to = projectPath(ctx.org, { ...project, workspaceSlug: ctx.workspace.slug });
       return ok();
     } catch (e) {
@@ -171,8 +169,7 @@ export async function renameWorkspace(
     });
 
     revalidatePath('/', 'layout');
-    revalidatePath(orgPath(ctx.org));
-    revalidatePath(workspacePath(ctx.org, ctx.workspace));
+    revalidatePath(orgProjectsPath(ctx.org));
     return ok('Workspace updated.');
   });
 }
@@ -223,8 +220,8 @@ export async function deleteWorkspace(
     }
 
     revalidatePath('/', 'layout');
-    revalidatePath(orgPath(ctx.org));
-    nav.to = orgPath(ctx.org);
+    revalidatePath(orgProjectsPath(ctx.org));
+    nav.to = orgProjectsPath(ctx.org);
     return ok();
   });
 

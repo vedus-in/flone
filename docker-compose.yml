@@ -1,4 +1,4 @@
-# Self-hosting: the app, its database and the reminder scheduler.
+# Self-hosting: the app, its database and the recurring-ticket scheduler.
 #
 #   cp .env.docker.example .env      # then fill it in
 #   docker compose up -d
@@ -57,12 +57,11 @@ services:
       S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:-}
       S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:-}
       CRON_SECRET: ${CRON_SECRET:-}
-      VOICE_URL: ${VOICE_URL:-}
-      VOICE_SECRET: ${VOICE_SECRET:-}
 
-  # Reminders and recurring tickets are driven by POST /api/cron/reminders. This
-  # calls it once a minute; extra or overlapping calls are safe. With
-  # CRON_SECRET unset the endpoint is closed and this logs a 401 every minute.
+  # Recurring tickets are driven by POST /api/cron/reminders (the path is
+  # historical). This calls it once a minute; extra or overlapping calls are
+  # safe. With CRON_SECRET unset the endpoint is closed and this logs a 401
+  # every minute.
   cron:
     image: curlimages/curl:8.11.1
     restart: unless-stopped

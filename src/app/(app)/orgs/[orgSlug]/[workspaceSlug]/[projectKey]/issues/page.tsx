@@ -1,20 +1,17 @@
-import Link from 'next/link';
-
-import { ComposeButton, ComposeInState } from '@/components/compose-in-state';
+import { ComposeButton, ComposeInGroup, NewIssueButton } from '@/components/compose';
 import { projectCrumb } from '@/components/crumbs';
 import { EmptyState } from '@/components/empty-state';
+import { FilterChips, type FilterChip } from '@/components/filter-chips';
 import { FilterMenu, type FilterGroup } from '@/components/filter-menu';
-import { IconClose, IconIssues, IconSearch } from '@/components/icons';
+import { IconIssues, IconSearch } from '@/components/icons';
 import { IssueListView } from '@/components/issue-row';
 import { PageBar, PageToolbar, ViewTab } from '@/components/page-bar';
 import { ButtonLink } from '@/components/ui';
 import { loadPage, issuesPath, requireProjectByKey } from '@/lib/authz';
 import { hasActiveFilter, loadIssues, parseIssueFilters, withFilter } from '@/lib/issues';
 import { PRIORITY_LABEL, PRIORITY_ORDER, TAB_LABEL, ISSUE_TABS } from '@/lib/model';
-import { defaultComposeState } from '@/lib/states';
 import { loadWorkspace } from '@/lib/workspace';
 
-import { IssueComposer } from '../issue-composer';
 import { RowBoardMenu } from '../row-board-menu';
 import { SaveViewForm } from '../views/save-view-form';
 
@@ -50,7 +47,6 @@ export default async function IssuesPage({
   const { groups, total, truncated } = await loadIssues(ctx, { filters });
 
   const base = issuesPath(ctx.org, ctx.project);
-  const composeState = defaultComposeState(workspace.states);
 
   /** The link that sets one filter -- or clears it, when it is already set. */
   const toggle = (key: string, value: string, active: boolean) =>
@@ -126,7 +122,7 @@ export default async function IssuesPage({
   ];
 
   // The active filters, as removable chips under the toolbar.
-  const chips: Array<{ field: string; value: string; clear: string }> = [];
+  const chips: FilterChip[] = [];
   const member = workspace.members.find((m) => m.id === filters.assigneeId);
   if (member) chips.push({ field: 'Assignee', value: member.name, clear: toggle('assignee', '', true) });
   if (filters.priority) {
@@ -145,20 +141,13 @@ export default async function IssuesPage({
       <PageBar
         crumbs={[projectCrumb(ctx.org, ctx.project), { label: 'Issues' }]}
         actions={
-          composeState ? (
-            <IssueComposer
-              projectId={ctx.project.id}
-              projectKey={ctx.project.key}
-              states={workspace.states}
-              boards={workspace.boards}
-              cycles={workspace.cycles}
-              labels={workspace.labels}
-              members={workspace.members}
-              defaultStateId={composeState.id}
-              defaultBoardId={filters.boardId ?? ''}
-              defaultCycleId={filters.cycleId ?? ''}
-            />
-          ) : null
+          <NewIssueButton
+            defaults={{
+              projectId: ctx.project.id,
+              boardId: filters.boardId ?? undefined,
+              cycleId: filters.cycleId ?? undefined,
+            }}
+          />
         }
       />
 
@@ -207,35 +196,12 @@ export default async function IssuesPage({
       </PageToolbar>
 
       {hasActiveFilter(filters) ? (
-        <div className="relative flex flex-wrap items-center gap-1.5 px-2.5 pb-2">
-          {chips.map((chip) => (
-            <span
-              key={chip.field}
-              className="flex h-6 items-center overflow-hidden rounded-md border border-secondary text-xs"
-            >
-              <span className="px-2 text-tertiary">{chip.field}</span>
-              <span className="border-s border-secondary px-2 text-tertiary">is</span>
-              <span className="border-s border-secondary px-2 font-medium text-primary">{chip.value}</span>
-              <Link
-                href={chip.clear}
-                aria-label={`Remove ${chip.field} filter`}
-                className="grid h-full w-6 place-items-center border-s border-secondary text-tertiary no-underline transition-colors hover:bg-secondary hover:text-primary"
-              >
-                <IconClose className="size-3" />
-              </Link>
-            </span>
-          ))}
-          <Link
-            href={`${base}?tab=${filters.tab}`}
-            className="h-6 rounded-md px-2 text-xs leading-6 text-tertiary no-underline transition-colors hover:bg-secondary hover:text-primary"
-          >
-            Clear
-          </Link>
+        <FilterChips chips={chips} clearHref={`${base}?tab=${filters.tab}`}>
           <SaveViewForm
             projectId={ctx.project.id}
             query={withFilter(filters, {}).replace(/^\?/, '')}
           />
-        </div>
+        </FilterChips>
       ) : null}
 
       <div className="flex flex-col gap-3 pb-6">
@@ -250,7 +216,7 @@ export default async function IssuesPage({
             />
           )}
           renderGroupAction={(group) => (
-            <ComposeInState stateId={group.state.id} stateName={group.state.name} />
+            <ComposeInGroup name={group.state.name} detail={{ stateId: group.state.id }} />
           )}
           emptyMessage={
             hasActiveFilter(filters) ? (
@@ -281,7 +247,7 @@ export default async function IssuesPage({
                     : 'An issue is one piece of work: a bug, a task, an idea.'
                 }
               >
-                {composeState ? <ComposeButton /> : null}
+                <ComposeButton />
               </EmptyState>
             )
           }

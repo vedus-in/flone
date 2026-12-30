@@ -493,11 +493,10 @@ export function BoardView({
             // column's icon is what the overlay shows.
             const column = liveColumns.find((c) => c.issues.some((i) => i.id === issue.id));
             if (!column) return null;
-            return (
-              <div className="w-[320px]">
-                <IssueCard issue={issue} projectKey={projectKey} column={column} overlay />
-              </div>
-            );
+            // No width of its own: the overlay's wrapper already has the dragged
+            // card's exact size, and a second opinion made cards change size the
+            // moment they were picked up.
+            return <IssueCard issue={issue} projectKey={projectKey} column={column} overlay />;
           }}
         </KanbanOverlay>
       </Kanban>

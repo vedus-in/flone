@@ -42,7 +42,7 @@ import {
 import { prisma } from '@/lib/db';
 import { INVALID_INPUT, field, fieldErrorsOf, fieldList, optionalField } from '@/lib/action-input';
 import { fail, ok, type ActionResult } from '@/lib/result';
-import { nextOccurrence, rollToWeekday, toInstant } from '@/lib/reminder-math';
+import { nextOccurrence, rollToWeekday, toInstant } from '@/lib/schedule-math';
 import {
   cuid,
   localDateTimeSchema,
@@ -61,8 +61,7 @@ const NOT_YOURS = 'Only the person who set this up, or an admin, can delete it.'
 const IN_THE_PAST = 'Pick a time in the future.';
 
 /**
- * A minute of slack, the same one `createReminder` allows and the same message.
- * The form submits a whole minute, so a first ticket set for 09:00 at 09:00:30
+ * A minute of slack. The form submits a whole minute, so a first ticket set for 09:00 at 09:00:30
  * is the user agreeing with themselves, not a mistake.
  */
 const PAST_SLACK_MS = 60_000;
@@ -440,9 +439,8 @@ export async function deleteRecurringTicket(
       return fail(NOT_YOURS);
     }
 
-    // Scoped to the authorized project as well as the id, exactly as
-    // `deleteReminder` scopes to the organization: the guard above proved the
-    // row, and this makes the WRITE itself unable to reach outside it.
+    // Scoped to the authorized project as well as the id: the guard above
+    // proved the row, and this makes the WRITE itself unable to reach outside it.
     //
     // Tickets already spawned are untouched -- they are ordinary tickets with
     // no link back, which is what makes deleting a template safe.

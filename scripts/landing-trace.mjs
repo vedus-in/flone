@@ -74,14 +74,14 @@ const SESSIONS = [
     ],
   },
   {
-    ask: 'Plan my day and remind me about the release.',
+    ask: 'Plan my day.',
     steps: [
-      () => ['list_challenges', ORG, 'Acme'],
+      () => ['list_focus', ORG, 'Acme'],
       () => ['search_tickets', { query: 'invite' }, 'invite'],
-      ([, found]) => ['add_challenge', { ticketId: found.tickets[0].ticketId }, found.tickets[0].ref],
+      ([, found]) => ['add_focus', { ticketId: found.tickets[0].ticketId }, found.tickets[0].ref],
       () => ['search_tickets', { query: 'webhook' }, 'webhook'],
-      ([, , , found]) => ['add_challenge', { ticketId: found.tickets[0].ticketId }, found.tickets[0].ref],
-      () => ['create_reminder', { ...ORG, title: 'Cut the release', runAt: at(1, '09:00') }, 'Tomorrow, 09:00'],
+      ([, , , found]) => ['add_focus', { ticketId: found.tickets[0].ticketId }, found.tickets[0].ref],
+      () => ['list_focus', ORG, 'Two issues'],
     ],
   },
   {

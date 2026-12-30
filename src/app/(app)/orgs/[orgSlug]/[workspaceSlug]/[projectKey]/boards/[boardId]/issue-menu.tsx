@@ -37,7 +37,7 @@ import { Priority } from '@prisma/client';
 import { PRIORITY_LABEL, PRIORITY_ORDER, colorClass } from '@/lib/model';
 import { cx } from '@/lib/utils/cx';
 
-import { addChallenge } from '@/app/(app)/orgs/[orgSlug]/challenges/actions';
+import { addFocus } from '@/app/(app)/orgs/[orgSlug]/issues/actions';
 
 import type { BoardIssue, BoardStateColumn } from './board-view';
 import {
@@ -360,12 +360,11 @@ function IssueMenuItems({
 
       <Menu.Separator className="my-1 h-px bg-border-secondary" />
 
-      {/* Adds a row to the caller's own pick list and nothing else. The issue
-          does not move, does not change status, and stays on this board -- the
-          challenge board shows it a second time rather than taking it away. */}
-      <Menu.Item className={ITEM} onClick={() => run(() => addChallenge({ ticketId: issue.id }))}>
+      {/* Adds a row to the caller's own Focus list and nothing else. The issue
+          does not move, does not change status, and stays on this board. */}
+      <Menu.Item className={ITEM} onClick={() => run(() => addFocus({ ticketId: issue.id }))}>
         <Icon d={I_TARGET} className="text-tertiary" />
-        Add to my challenges
+        Add to Focus
       </Menu.Item>
 
       <Menu.Separator className="my-1 h-px bg-border-secondary" />

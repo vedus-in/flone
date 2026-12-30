@@ -14,7 +14,8 @@
  */
 
 export type ActionResult =
-  | { ok: true; message?: string }
+  /** `href` is where the thing just created lives, for a caller that stays put. */
+  | { ok: true; message?: string; href?: string }
   | { ok: false; error: string; fieldErrors?: Record<string, string> };
 
 export const ERRORS = {
@@ -29,8 +30,8 @@ export const ERRORS = {
 export type ErrorLiteral = (typeof ERRORS)[keyof typeof ERRORS];
 
 /** Convenience constructors so actions never hand-roll the shape. */
-export function ok(message?: string): ActionResult {
-  return message === undefined ? { ok: true } : { ok: true, message };
+export function ok(message?: string, href?: string): ActionResult {
+  return { ok: true, ...(message !== undefined && { message }), ...(href !== undefined && { href }) };
 }
 
 export function fail(error: string, fieldErrors?: Record<string, string>): ActionResult {

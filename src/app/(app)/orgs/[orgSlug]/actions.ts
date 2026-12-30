@@ -6,7 +6,7 @@ import { Prisma, Role } from '@prisma/client';
 import { z } from 'zod';
 import { prisma } from '@/lib/db';
 import {
-  orgPath,
+  orgProjectsPath,
   requireOrgBySlug,
   requireRole,
   requireUser,
@@ -17,6 +17,7 @@ import {
 import { fail, ok, type ActionResult } from '@/lib/result';
 import {
   cuid,
+  newSlugSchema,
   randomSlugSuffix,
   slugSchema,
   slugify,
@@ -48,7 +49,7 @@ const STEM_BUDGET = 34;
 const schema = z.object({
   orgSlug: slugSchema,
   name: workspaceNameSchema,
-  slug: slugSchema.optional(),
+  slug: newSlugSchema.optional(),
 });
 
 function fieldMessages(error: z.ZodError): Record<string, string> {
@@ -149,7 +150,7 @@ export async function createWorkspace(
     if (!created) return fail(NO_SLUG_AVAILABLE, { slug: NO_SLUG_AVAILABLE });
 
     revalidatePath('/', 'layout');
-    revalidatePath(orgPath(ctx.org));
+    revalidatePath(orgProjectsPath(ctx.org));
     nav.to = workspacePath(ctx.org, created);
     return ok();
   });
@@ -196,7 +197,7 @@ async function writeWorkspaceOrder(
  *
  * A whole list rather than `moveWorkspace`'s one-place nudge, because a drag
  * crosses any number of rows at once, and because the list is what the sidebar
- * already has in its hands. The arrows on the Workspaces page stay: they are
+ * already has in its hands. The arrows on the Workspaces & projects page stay: they are
  * the path that works on a phone, from the keyboard, and before hydration,
  * which native drag is none of.
  *
@@ -242,7 +243,7 @@ export async function reorderWorkspaces(input: {
     // The sidebar is rendered by the layout, so it needs the layout revalidated
     // as well as this page -- same pair `createWorkspace` uses.
     revalidatePath('/', 'layout');
-    revalidatePath(orgPath(ctx.org));
+    revalidatePath(orgProjectsPath(ctx.org));
     return ok();
   });
 }
@@ -300,7 +301,7 @@ export async function moveWorkspace(
     // The sidebar is rendered by the layout, so it needs the layout revalidated
     // as well as this page -- same pair `createWorkspace` uses.
     revalidatePath('/', 'layout');
-    revalidatePath(orgPath(ctx.org));
+    revalidatePath(orgProjectsPath(ctx.org));
     return ok();
   });
 }

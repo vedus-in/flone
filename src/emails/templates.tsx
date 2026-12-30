@@ -411,78 +411,7 @@ McpTokenCreatedEmail.PreviewProps = {
 };
 
 /* -------------------------------------------------------------------------- */
-/* 10. A scheduled reminder                                                    */
-/* -------------------------------------------------------------------------- */
-
-/**
- * The reminder itself is the subject line. Anything prefixed -- "Reminder:" --
- * pushes the part the person wrote out of the preview pane on a phone, which is
- * the one place a reminder has to be readable without opening it.
- */
-export function reminderSubject(title: string): string {
-  return title;
-}
-
-/**
- * The only scheduled message the app sends, and the only one composed outside a
- * request: the cron tick renders it.
- *
- * `setBy` is null when the recipient scheduled it themselves, and the copy
- * changes rather than saying "Dana asked you to" to Dana. `scope` is the
- * project name or the organization name -- a reminder always belongs to
- * something, and which one it is decides where the link goes.
- */
-export function ReminderEmail({
-  title,
-  when,
-  scope,
-  repeat,
-  setBy,
-  url,
-}: {
-  title: string;
-  when: string;
-  scope: string;
-  repeat: string;
-  setBy: string | null;
-  url: string;
-}) {
-  return (
-    <EmailLayout preview={title} context={scope}>
-      <Card>
-        <Eyebrow>Reminder</Eyebrow>
-        <Title>{title}</Title>
-        <Meta>
-          {when} &middot; {scope}
-        </Meta>
-        <Paragraph>
-          {setBy
-            ? `${setBy} scheduled this reminder for you.`
-            : 'You scheduled this reminder.'}{' '}
-          {repeat}.
-        </Paragraph>
-        <Action href={url}>Manage reminders</Action>
-        <FallbackLink href={url} note="Or paste this link into your browser:" />
-        <Note>
-          Delete it on that page to stop it. Reminders are not affected by the
-          notification switches in your account settings.
-        </Note>
-      </Card>
-    </EmailLayout>
-  );
-}
-
-ReminderEmail.PreviewProps = {
-  title: 'Post the deploy notes before standup',
-  when: 'Wed 12 Aug, 09:00 (UTC+02:00)',
-  scope: 'Engineering',
-  repeat: 'Every day',
-  setBy: 'Dana Reed',
-  url: 'https://flone.example.com/orgs/acme/reminders',
-};
-
-/* -------------------------------------------------------------------------- */
-/* 11. A recurring ticket spawned                                              */
+/* 10. A recurring ticket spawned                                              */
 /* -------------------------------------------------------------------------- */
 
 /**
@@ -499,8 +428,8 @@ export function recurringTicketSubject(key: string, title: string): string {
 /**
  * Sent by the recurring-ticket tick (`src/lib/recurring.ts`) when a template
  * spawns its next occurrence, to the assignee only, only once their address is
- * confirmed -- checked by the caller, not here, same split as reminders (§7 of
- * the recurring-tickets design).
+ * confirmed -- checked by the caller, not here (§7 of the
+ * recurring-tickets design).
  *
  * `IssueAssignedEmail` is deliberately NOT reused here. Its copy says a person
  * did something ("Dana assigned you...") and at spawn time nobody did -- do

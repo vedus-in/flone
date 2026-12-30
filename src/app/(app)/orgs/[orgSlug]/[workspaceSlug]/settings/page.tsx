@@ -1,7 +1,7 @@
 import { notFound } from 'next/navigation';
 import { Role } from '@prisma/client';
 import { prisma } from '@/lib/db';
-import { atLeast, loadPage, orgPath, requireWorkspaceBySlug, visibleProject, workspacePath } from '@/lib/authz';
+import { atLeast, loadPage, orgProjectsPath, requireWorkspaceBySlug, visibleProject } from '@/lib/authz';
 import { PageBar, PageBody } from '@/components/page-bar';
 import { DangerZone } from '@/components/settings-ui';
 import { Card, Field, Input, PageHeader, SubmitButton } from '@/components/ui';
@@ -41,9 +41,8 @@ export default async function WorkspaceSettingsPage({ params }: { params: Promis
     <>
       <PageBar
         crumbs={[
-          { label: 'Workspaces', href: orgPath(ctx.org) },
-          { label: ctx.workspace.name, href: workspacePath(ctx.org, ctx.workspace) },
-          { label: 'Settings' },
+          { label: 'Workspaces & projects', href: orgProjectsPath(ctx.org) },
+          { label: ctx.workspace.name },
         ]}
       />
       <PageBody className="flex flex-col gap-8">

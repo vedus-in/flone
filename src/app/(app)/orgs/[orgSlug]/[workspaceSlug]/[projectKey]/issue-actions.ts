@@ -29,6 +29,7 @@ import {
   canSeeProject,
   filterLabelsInProject,
   issuesPath,
+  orgIssuesPath,
   projectPath,
   requireAuthorOrRole,
   requireBoardInProject,
@@ -125,6 +126,8 @@ const createIssueSchema = z.object({
   cycleId: z.union([cuid, z.literal('')]).default(''),
   parentId: z.union([cuid, z.literal('')]).default(''),
   labelIds: z.array(cuid).max(20).default([]),
+  /** `1` also puts it on the author's own Focus list. */
+  focus: z.enum(['', '1']).default(''),
 });
 
 export async function createIssue(
@@ -145,6 +148,7 @@ export async function createIssue(
       cycleId: field(formData, 'cycleId'),
       parentId: field(formData, 'parentId'),
       labelIds: fieldList(formData, 'labelIds'),
+      focus: field(formData, 'focus'),
     });
     if (!parsed.success) return fail(INVALID_INPUT, fieldErrorsOf(parsed.error));
 
@@ -193,6 +197,7 @@ export async function createIssue(
       labelIds,
       // Identity comes from the session. Never from the form.
       createdById: user.id,
+      focus: parsed.data.focus === '1',
     });
 
     // The other of the two `assigneeId` write points. Filing an issue already
@@ -209,9 +214,13 @@ export async function createIssue(
       });
     }
 
+    revalidatePath(orgIssuesPath(ctx.org));
     revalidatePath(projectPath(ctx.org, ctx.project));
     revalidatePath(issuesPath(ctx.org, ctx.project));
-    return ok(`Created ${ctx.project.key}-${created.number}.`);
+    return ok(
+      `Created ${ctx.project.key}-${created.number}.`,
+      ticketPath(ctx.org, ctx.project, created.number),
+    );
   });
 }
 

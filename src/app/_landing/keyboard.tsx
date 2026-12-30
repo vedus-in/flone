@@ -20,17 +20,18 @@ const PRESS: Record<string, Shortcut> = {
   enter: ['Open', 'Open focused issue'],
 };
 const GO: Record<string, Shortcut> = {
+  i: ['Issues', 'Go to issues'],
+  f: ['Focus', 'Go to my focus'],
+  m: ['Mine', 'Go to my issues'],
   a: ['Active', 'Go to active issues'],
   b: ['Backlog', 'Go to backlog'],
-  e: ['All', 'Go to all issues'],
+  e: ['All', 'Go to all project issues'],
   v: ['This cycle', 'Go to current cycle'],
   c: ['Cycles', 'Go to cycles'],
   k: ['Boards', 'Go to boards'],
   d: ['Docs', 'Go to documents'],
   h: ['Home', 'Go to project home'],
-  w: ['Spaces', 'Go to workspaces'],
-  t: ['Today', 'Go to daily challenges'],
-  r: ['Remind', 'Go to reminders'],
+  w: ['Projects', 'Go to workspaces & projects'],
   s: ['Settings', 'Go to settings'],
 };
 

@@ -4,6 +4,7 @@ import { notFound } from 'next/navigation';
 import { WorkflowStateType } from '@prisma/client';
 
 import { projectCrumb } from '@/components/crumbs';
+import { FocusStar } from '@/components/focus-star';
 import { PageBar } from '@/components/page-bar';
 import { IconChevronRight } from '@/components/icons';
 import { Assignee, StateIcon } from '@/components/issue-row';
@@ -108,6 +109,8 @@ export default async function TicketPage({ params }: { params: Promise<TicketPar
         cycle: { select: { id: true, number: true, name: true } },
         parent: { select: { number: true, title: true } },
         labels: { orderBy: [{ name: 'asc' }], select: { id: true, name: true, color: true } },
+        // The viewer's own star, and nobody else's.
+        challengePicks: { where: { userId: ctx.user.id }, select: { id: true } },
         comments: {
           orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
           select: {
@@ -215,6 +218,11 @@ export default async function TicketPage({ params }: { params: Promise<TicketPar
           },
         ]}
       >
+        <FocusStar
+          ticketId={ctx.ticket.id}
+          issueKey={label}
+          focused={detail.challengePicks.length > 0}
+        />
         <IssueMoreMenu ticketId={ctx.ticket.id} issueKey={label} canDelete={canDeleteTicket} />
       </PageBar>
 

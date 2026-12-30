@@ -3,14 +3,12 @@ import { randomBytes } from 'node:crypto';
 import { z } from 'zod';
 import {
   BoardStatus,
-  ReminderChannel,
-  ReminderRepeat,
   Role,
   TicketRepeat,
   WorkflowStateType,
 } from '@prisma/client';
 import { COLOR_TOKENS, ISSUE_TABS } from '@/lib/model';
-import { MAX_TZ_OFFSET_MINUTES, toInstant } from '@/lib/reminder-math';
+import { MAX_TZ_OFFSET_MINUTES, toInstant } from '@/lib/schedule-math';
 
 /**
  * SPEC 4.5 + 4.10 -- shared validation primitives.
@@ -27,8 +25,8 @@ import { MAX_TZ_OFFSET_MINUTES, toInstant } from '@/lib/reminder-math';
 /**
  * Shared by organization slugs (under `/orgs/`) and workspace slugs (under
  * `/orgs/[orgSlug]/`). An org slug's only static sibling is `new`; a workspace
- * slug's are `settings`, `go`, `challenges` and `reminders`. Both sets are
- * frozen and both are covered here, which is what keeps the denylist provably
+ * slug's are `settings`, `go`, `issues` and `challenges`. Both sets
+ * are frozen and both are covered here, which is what keeps the denylist provably
  * complete rather than aspirational (SPEC 7.1). The rest are defence in depth
  * against future routes and against slugs that look like infrastructure.
  */
@@ -40,10 +38,10 @@ export const RESERVED_SLUGS = new Set([
   'api',
   'admin',
   'settings',
-  /** The per-person board at `/orgs/[orgSlug]/challenges`. */
+  /** Every issue in the organization, at `/orgs/[orgSlug]/issues`. */
+  'issues',
+  /** The old Daily Challenges URL, which redirects into the page above. */
   'challenges',
-  /** Scheduled email reminders at `/orgs/[orgSlug]/reminders`. */
-  'reminders',
   /** The legacy-project-URL trampoline at `/orgs/[orgSlug]/go/...`. */
   'go',
   'static',
@@ -197,6 +195,11 @@ export const emailTokenSchema = z
 /** Login accepts any non-empty password so a short one still fails as a credential error. */
 export const loginPasswordSchema = z.string().min(1).max(200);
 
+/**
+ * A slug that names something already there. The denylist stays out of it: a row
+ * that took its slug before the word was reserved still has to be reachable, or
+ * nobody could rename it, delete it or add a project to it.
+ */
 export const slugSchema = z
   .string()
   .trim()
@@ -204,8 +207,13 @@ export const slugSchema = z
   .regex(
     /^[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])$/,
     'Use 2 to 40 lowercase letters, numbers or dashes.',
-  )
-  .refine((s) => !RESERVED_SLUGS.has(s), 'That URL is not available.');
+  );
+
+/** A slug someone is choosing for a new organization or workspace. */
+export const newSlugSchema = slugSchema.refine(
+  (s) => !RESERVED_SLUGS.has(s),
+  'That URL is not available.',
+);
 
 export const projectKeySchema = z
   .string()
@@ -248,10 +256,8 @@ export const isoDateSchema = z
 export const assignableRoleSchema = z.enum(['ADMIN', 'MEMBER']);
 
 /* -------------------------------------------------------------------------- */
-/* Reminders                                                                   */
+/* Schedules                                                                   */
 /* -------------------------------------------------------------------------- */
-
-export const reminderRepeatSchema = z.nativeEnum(ReminderRepeat);
 
 /**
  * `YYYY-MM-DDTHH:mm`, the value an `<input type="datetime-local">` submits.
@@ -272,7 +278,7 @@ export const localDateTimeSchema = z
  *
  * Bounded to the real range (+-14h) and defaulted rather than required: the
  * hidden field carrying it is filled by client JavaScript, and a form submitted
- * without it must still produce a working reminder -- interpreted as UTC, which
+ * without it must still produce a working schedule -- interpreted as UTC, which
  * is the only defensible guess.
  */
 export const tzOffsetSchema = z.coerce
@@ -281,11 +287,6 @@ export const tzOffsetSchema = z.coerce
   .min(-MAX_TZ_OFFSET_MINUTES)
   .max(MAX_TZ_OFFSET_MINUTES)
   .catch(0);
-
-/** Same cap as an issue title: it is the subject line of the email. */
-export const reminderTitleSchema = safeText(1, 200);
-
-export const reminderChannelSchema = z.nativeEnum(ReminderChannel);
 
 /* -------------------------------------------------------------------------- */
 /* Recurring tickets                                                           */
@@ -300,45 +301,6 @@ export const ticketRepeatSchema = z.nativeEnum(TicketRepeat);
  * construction rather than by a truncation nobody would notice.
  */
 export const recurringTitleSchema = safeText(1, 160);
-
-/* -------------------------------------------------------------------------- */
-/* Phone                                                                       */
-/* -------------------------------------------------------------------------- */
-
-const PHONE_HINT = 'Enter the number in international format, like +14155550100.';
-
-/**
- * E.164, the only format a carrier accepts and therefore the only one stored.
- *
- * NO LOCAL FORMATS AND NO DEFAULT COUNTRY. Guessing a country from the server's
- * locale is how `8448417051` becomes a US toll-free number instead of an Indian
- * mobile -- both are valid readings of the same ten digits, and the wrong one
- * silently phones a stranger. Demanding the `+` makes the user state which they
- * meant, once, at the only moment they can.
- *
- * Spaces, dashes and brackets are stripped rather than rejected: everybody
- * pastes a number with them in, and refusing the paste teaches nothing.
- */
-export const e164Schema = z
-  .string()
-  .trim()
-  .transform((value) => value.replace(/[\s()\-.]/g, ''))
-  .pipe(z.string().regex(/^\+[1-9]\d{6,14}$/, PHONE_HINT));
-
-/**
- * The six digits a verification call speaks back.
- *
- * Only one guess is ever accepted -- the stored hash is cleared on the first
- * attempt whether or not it matched -- so six digits is a one-in-a-million shot
- * per call actually placed, and every retry rings the real handset. That is what
- * makes an attempt counter and a rate limiter unnecessary here rather than
- * merely absent.
- */
-export const phoneCodeSchema = z
-  .string()
-  .trim()
-  .transform((value) => value.replace(/\s/g, ''))
-  .pipe(z.string().regex(/^\d{6}$/, 'The code is six digits.'));
 
 /* -------------------------------------------------------------------------- */
 /* Named length caps (SPEC 4.10, final)                                        */

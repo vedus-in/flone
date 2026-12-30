@@ -17,24 +17,15 @@
  *      windows tile without gap or overlap. If that stops holding, the same
  *      sprint gets two rows and every burndown splits in half.
  *
- *   4. The Daily Challenges columns. They are state TYPES, because a board
- *      spanning projects has no state id that means the same thing twice. Every
- *      type must be admitted by exactly one column or a picked issue becomes
- *      invisible on a board it cannot be removed from, and exactly one column
- *      must write no status at all -- if Completed ever gained one, clearing a
- *      card off your own board would silently change it on everyone else's.
+ *   4. The organization's Issues page. Its groups and columns are state TYPES,
+ *      because a view spanning projects has no state id that means the same
+ *      thing twice: a type in no group is an issue that exists and is listed
+ *      nowhere. And the whole view lives in the query string, so a filter the
+ *      parser reads but the link builder drops comes undone on the next click.
  *
- *   5. Reminder recurrence. The scheduler advances a reminder with the value
- *      `nextRun` returns and sends nothing else until that instant passes, so
- *      a result that is not STRICTLY in the future is a mail loop: the row
- *      stays due, and every tick sends another copy. Nothing else catches it --
- *      a duplicate email is not a failing type, a failing page or a failing
- *      query, it is just a person receiving the same nudge nine times.
- *
- *   6. Recurring ticket occurrence arithmetic. The tick advances a template
- *      with the value `nextOccurrence` returns, exactly as reminders do with
- *      `nextRun`, so a result that is not STRICTLY after `after` is the same
- *      failure mode with a different face: the row stays due and every tick
+ *   5. Recurring ticket occurrence arithmetic. The tick advances a template
+ *      with the value `nextOccurrence` returns, so a result that is not
+ *      STRICTLY after `after` is a duplication loop: the row stays due and every tick
  *      spawns another copy of the same ticket onto the board. MONTHLY adds a
  *      second way to fail silently -- every occurrence must be derived from
  *      the immutable anchor, never the previous occurrence, or a template
@@ -46,7 +37,7 @@
  *      type, a page or a query -- it is a board quietly growing duplicate
  *      tickets, or a review nobody notices went missing.
  *
- *   7. Project visibility. `visibleProject` in `src/lib/authz.ts` is the ONE
+ *   6. Project visibility. `visibleProject` in `src/lib/authz.ts` is the ONE
  *      predicate deciding who may see a project, and it works by being in every
  *      project-rooted `where`. A new loader that spells the old organization
  *      membership check out by hand instead compiles, type-checks, renders, and
@@ -70,11 +61,13 @@ import { z } from 'zod';
 import {
   ISSUE_TABS,
   STATE_GROUP_RANK,
+  STATE_TYPE_GROUPS,
   TAB_STATE_TYPES,
   inferStateType,
   isAbandoned,
   isDone,
   isOpen,
+  isStockStateName,
   sortStatesForBoard,
   sortStatesForList,
   stampsFor,
@@ -87,19 +80,16 @@ import {
   isoWeekday,
   DAY_MS,
 } from '../src/lib/cycle-math.ts';
+import { placeDropped, positionWrites } from '../src/lib/focus.ts';
 import {
-  CHALLENGE_COLUMNS,
-  challengeColumn,
-  positionWrites,
-  columnForStateType,
-  isClearingColumn,
-} from '../src/lib/challenges.ts';
+  VIEW_TABS,
+  VIEW_TAB_TYPES,
+  issueKeyOf,
+  issueViewQuery,
+  parseIssueView,
+} from '../src/lib/issue-view.ts';
 import {
-  CHANNEL_CALLS,
-  CHANNEL_EMAILS,
-  CHANNEL_LABEL,
   MAX_TZ_OFFSET_MINUTES,
-  REPEAT_LABEL,
   TICKET_REPEAT_LABEL,
   dueDateFor,
   formatDateStamp,
@@ -107,14 +97,11 @@ import {
   formatOffset,
   formatWhen,
   nextOccurrence,
-  nextRun,
   rollToWeekday,
-  speechFor,
-  speechForCode,
   stepClock,
   toInstant,
   typeClockDigit,
-} from '../src/lib/reminder-math.ts';
+} from '../src/lib/schedule-math.ts';
 
 const ALL_TYPES = ['BACKLOG', 'UNSTARTED', 'STARTED', 'COMPLETED', 'CANCELED'] as const;
 let checks = 0;
@@ -443,54 +430,60 @@ ok('a zero-length window reports complete rather than dividing by zero', () => {
   assert.equal(cycleProgress({ startsAt: instant, endsAt: instant }, instant), 1);
 });
 
-console.log('\ndaily challenges');
+console.log('\norganization issues');
 
-ok('every state type is admitted by exactly one column', () => {
-  // The invariant the whole board rests on. A type admitted by NO column would
-  // strand a picked issue -- invisible, and so impossible to clear -- and a type
-  // admitted by two would make the same card appear twice.
+/** What the page sees after following a link: the query string, parsed again. */
+const follow = (query: string, remembered?: string) =>
+  parseIssueView(Object.fromEntries(new URLSearchParams(query)), remembered);
+
+ok('every state type has exactly one group, and a tab that shows it', () => {
   for (const type of ALL_TYPES) {
-    const admitting = CHALLENGE_COLUMNS.filter((column) => column.admits.includes(type));
-    assert.equal(admitting.length, 1, `${type} is admitted by ${admitting.length} columns`);
-    assert.equal(columnForStateType(type), admitting[0].id);
+    const groups = STATE_TYPE_GROUPS.filter((group) => group.type === type);
+    assert.equal(groups.length, 1, `${type} has ${groups.length} groups`);
+  }
+  // The tabs a person lands on and narrows to their own show everything.
+  for (const tab of ['all', 'focus', 'mine'] as const) {
+    assert.deepEqual([...VIEW_TAB_TYPES[tab]].sort(), [...ALL_TYPES].sort());
   }
 });
 
-ok('exactly one column writes no status, and it is Completed', () => {
-  // If Completed ever gained a `sets`, dropping a card there would silently
-  // change the issue on its own project's board -- the one thing this feature
-  // promises it will not do.
-  const clearing = CHALLENGE_COLUMNS.filter(isClearingColumn);
-  assert.equal(clearing.length, 1);
-  assert.equal(clearing[0].id, 'completed');
-  assert.deepEqual(clearing[0].admits, []);
+ok('a state is named on its row only when the heading does not already say it', () => {
+  for (const { type, name } of STATE_TYPE_GROUPS) assert.ok(isStockStateName({ name, type }));
+  assert.equal(isStockStateName({ name: 'In Review', type: 'STARTED' }), false);
+  // The right words on the wrong type are still worth showing.
+  assert.equal(isStockStateName({ name: 'Done', type: 'STARTED' }), false);
 });
 
-ok('a column that sets a type also admits it, so a card lands where it was dropped', () => {
-  for (const column of CHALLENGE_COLUMNS) {
-    if (column.sets === null) continue;
-    assert.ok(
-      column.admits.includes(column.sets),
-      `${column.id} writes ${column.sets} but does not show it`,
-    );
-  }
+ok('every filter survives a round trip through its own link', () => {
+  const view = follow('tab=mine&project=p1&workspace=w1&assignee=u1&priority=URGENT&q=a+%26+b');
+  assert.deepEqual(follow(issueViewQuery(view)), view);
+  // Changing one leaves the rest, and null takes one off.
+  assert.deepEqual(follow(issueViewQuery(view, { priority: 'LOW' })), { ...view, priority: 'LOW' });
+  assert.deepEqual(follow(issueViewQuery(view, { project: null })), { ...view, projectId: null });
+  for (const tab of VIEW_TABS) assert.equal(follow(issueViewQuery(view, { tab })).tab, tab);
+  assert.equal(issueViewQuery(follow('')), '');
 });
 
-ok('the status a column writes is a real state type', () => {
-  for (const column of CHALLENGE_COLUMNS) {
-    if (column.sets === null) continue;
-    assert.ok((ALL_TYPES as readonly string[]).includes(column.sets));
-  }
+ok('junk in the address or the cookie falls back instead of failing', () => {
+  const plain = follow('');
+  assert.deepEqual([plain.tab, plain.layout, plain.grouping], ['all', 'list', 'status']);
+  assert.deepEqual(follow('tab=nope&priority=9&layout=x&group=__proto__&q=+', '.'), plain);
+  assert.deepEqual(follow('', 'toString.constructor'), plain);
 });
 
-ok('challengeColumn accepts every id and rejects anything else', () => {
-  for (const column of CHALLENGE_COLUMNS) {
-    assert.equal(challengeColumn(column.id)?.id, column.id);
+ok('layout and grouping come from the link first, then from what was remembered', () => {
+  const remembered = follow('', 'board.project');
+  assert.deepEqual([remembered.layout, remembered.grouping], ['board', 'project']);
+  assert.equal(follow('layout=list', 'board.project').layout, 'list');
+  // Other links stay silent about it, or a shared one would impose its layout.
+  assert.equal(issueViewQuery(remembered, { tab: 'focus' }), '?tab=focus');
+});
+
+ok('an issue ID is recognised, and an ordinary search is not', () => {
+  assert.deepEqual(issueKeyOf(' eng-12 '), { key: 'ENG', number: 12 });
+  for (const text of ['fix login', 'ENG-', 'ENG-12 crash', '-12', 'E-1', '2FA-1']) {
+    assert.equal(issueKeyOf(text), null, text);
   }
-  // A forged column id from the drop handler must not resolve to a real column.
-  assert.equal(challengeColumn('COMPLETED'), null);
-  assert.equal(challengeColumn(''), null);
-  assert.equal(challengeColumn('__proto__'), null);
 });
 
 ok('a reorder numbers by arrangement and writes in id order', () => {
@@ -509,57 +502,24 @@ ok('a reorder numbers by arrangement and writes in id order', () => {
   assert.deepEqual(positionWrites([]), []);
 });
 
-console.log('\nreminders');
+ok('a drop moves one card, and nothing the board was not showing', () => {
+  const saved = ['a', 'hidden1', 'b', 'hidden2', 'c'];
+  // The filtered column showed a, b, c. Renumbering from those three alone would
+  // have thrown both hidden cards out of place.
+  const drop = (column: string[], moved: string) => placeDropped(saved, column, moved).join(' ');
+  assert.equal(drop(['b', 'a', 'c'], 'a'), 'hidden1 b a hidden2 c');
+  assert.equal(drop(['b', 'c', 'a'], 'a'), 'hidden1 b hidden2 c a');
+  assert.equal(drop(['c', 'a', 'b'], 'c'), 'c a hidden1 b hidden2');
+  // The card above has been unstarred since: the one below still places it.
+  assert.equal(drop(['gone', 'c', 'b'], 'c'), 'a hidden1 c b hidden2');
+  // Alone in its new column, or no longer on the list itself, nothing moves.
+  assert.equal(drop(['b'], 'b'), saved.join(' '));
+  assert.equal(drop(['a', 'gone', 'b'], 'gone'), saved.join(' '));
+});
 
-const NINE_AM = new Date('2026-08-12T07:00:00Z'); // 09:00 in Berlin summer time.
+console.log('\nschedule wall clocks');
+
 const BERLIN_SUMMER = -120;
-
-ok('a one-time reminder has no next run', () => {
-  // Null is what ends it. Anything else and it would send forever.
-  assert.equal(nextRun(NINE_AM, 'ONCE', NINE_AM), null);
-});
-
-ok('a daily reminder that fired on time moves exactly one day', () => {
-  const next = nextRun(NINE_AM, 'DAILY', NINE_AM);
-  assert.equal(next?.toISOString(), '2026-08-13T07:00:00.000Z');
-});
-
-ok('a weekly reminder moves exactly seven days', () => {
-  const next = nextRun(NINE_AM, 'WEEKLY', NINE_AM);
-  assert.equal(next?.toISOString(), '2026-08-19T07:00:00.000Z');
-});
-
-ok('the wall-clock time survives every recurrence', () => {
-  // The whole point of adding whole days in UTC: 09:00 stays 09:00 rather than
-  // drifting by the minutes a month-based calculation would introduce.
-  let at: Date | null = NINE_AM;
-  for (let i = 0; i < 400 && at; i += 1) {
-    assert.ok(formatWhen(at, BERLIN_SUMMER).endsWith('09:00 (UTC+02:00)'), at.toISOString());
-    at = nextRun(at, 'DAILY', at);
-  }
-});
-
-ok('a scheduler that was down for days sends once, not once per missed day', () => {
-  // Three days late. The next run must be tomorrow, not three sends today --
-  // and above all it must not still be in the past, or the next tick sends
-  // again, and the one after that, until the backlog is exhausted at one email
-  // per tick.
-  const now = new Date('2026-08-15T07:30:00Z');
-  const next = nextRun(NINE_AM, 'DAILY', now);
-  assert.equal(next?.toISOString(), '2026-08-16T07:00:00.000Z');
-  assert.ok(next!.getTime() > now.getTime(), 'the reminder would fire again immediately');
-});
-
-ok('the next run is strictly in the future however far behind the tick is', () => {
-  const from = new Date('2026-01-01T09:00:00Z');
-  for (const days of [0, 0.5, 1, 6.9, 7, 30, 365]) {
-    for (const repeat of ['DAILY', 'WEEKLY'] as const) {
-      const now = new Date(from.getTime() + days * 86_400_000);
-      const next = nextRun(from, repeat, now);
-      assert.ok(next!.getTime() > now.getTime(), `${repeat} +${days}d landed in the past`);
-    }
-  }
-});
 
 ok('a form value round-trips through the stored instant', () => {
   // What the user typed is what the email says, from a server in any timezone.
@@ -581,7 +541,7 @@ ok('UTC and the far side of the date line both round-trip', () => {
 
 ok('an impossible date is rejected rather than rolled forward', () => {
   // `Date.UTC` turns 31 February into 3 March without complaint, which would
-  // schedule a reminder for a day the user did not pick.
+  // schedule an issue for a day the user did not pick.
   assert.equal(toInstant('2026-02-31T09:00', 0), null);
   assert.equal(toInstant('2026-13-01T09:00', 0), null);
   assert.equal(toInstant('2026-08-12T25:00', 0), null);
@@ -590,14 +550,7 @@ ok('an impossible date is rejected rather than rolled forward', () => {
   assert.equal(toInstant('2026-08-12T09:00:00', 0), null);
 });
 
-ok('every repeat has a label, so no email says undefined', () => {
-  for (const repeat of ['ONCE', 'DAILY', 'WEEKLY'] as const) {
-    assert.equal(typeof REPEAT_LABEL[repeat], 'string');
-    assert.ok(REPEAT_LABEL[repeat].length > 0);
-  }
-});
-
-console.log('\nreminder clock boxes');
+console.log('\nschedule clock boxes');
 
 ok('arrows wrap at both ends of both units', () => {
   // Wrapping is what makes a time near midnight reachable without 23 presses.
@@ -618,7 +571,7 @@ ok('typing builds the pair left to right', () => {
 
 ok('typing clamps where the arrows wrap', () => {
   // "5" then "9" in the hours box is the latest legal hour, NOT 23:00 + 36h and
-  // not a wrap round to 11. Getting this wrong sends the reminder on the wrong
+  // not a wrap round to 11. Getting this wrong files the issue on the wrong
   // day, which nothing downstream would flag.
   const started = typeClockDigit(0, 5, false, 23);
   assert.equal(started, 5);
@@ -667,118 +620,10 @@ ok('what the field submits is exactly what the action parses', () => {
 });
 
 /* -------------------------------------------------------------------------- */
-/* 7. Reminder channels and what a call actually says                          */
+/* Recurring ticket occurrence arithmetic                                      */
 /*                                                                             */
-/* A phone call has no scrollback. If the wording is wrong the recipient hears  */
-/* it once, at whatever hour they asked to be reminded, and has no way to look  */
-/* at it again -- so the script is asserted here rather than trusted.           */
-/* -------------------------------------------------------------------------- */
-
-console.log('\nreminder channels');
-
-const CHANNELS = ['EMAIL', 'CALL', 'BOTH'] as const;
-
-ok('every channel has a label and a delivery rule', () => {
-  for (const channel of CHANNELS) {
-    assert.ok(CHANNEL_LABEL[channel], `${channel} has no label`);
-    assert.equal(typeof CHANNEL_EMAILS[channel], 'boolean');
-    assert.equal(typeof CHANNEL_CALLS[channel], 'boolean');
-  }
-});
-
-ok('no channel delivers nothing', () => {
-  // A channel that neither emails nor calls would be claimed by the scheduler,
-  // advanced, and silently dropped on every occurrence forever.
-  for (const channel of CHANNELS) {
-    assert.ok(
-      CHANNEL_EMAILS[channel] || CHANNEL_CALLS[channel],
-      `${channel} reaches nobody`,
-    );
-  }
-});
-
-ok('the channels do what their names say', () => {
-  assert.deepEqual([CHANNEL_EMAILS.EMAIL, CHANNEL_CALLS.EMAIL], [true, false]);
-  assert.deepEqual([CHANNEL_EMAILS.CALL, CHANNEL_CALLS.CALL], [false, true]);
-  assert.deepEqual([CHANNEL_EMAILS.BOTH, CHANNEL_CALLS.BOTH], [true, true]);
-});
-
-console.log('\nreminder speech');
-
-ok('the title is spoken twice, and never first', () => {
-  const say = speechFor({ title: 'Post the deploy notes', scope: 'Engineering', setBy: null });
-
-  // Twilio and the carrier routinely clip the opening moment of a call. A
-  // script that leads with the important part reliably loses it, and the
-  // recipient cannot ask for a replay.
-  assert.ok(!say.startsWith('Post the deploy notes'), 'the title is exposed to the clip');
-  assert.equal(say.match(/Post the deploy notes/g)?.length, 2, 'the title is not repeated');
-  assert.ok(say.includes('Again.'), 'the repeat is not announced');
-});
-
-ok('a self-scheduled reminder drops the "scheduled by" clause', () => {
-  const own = speechFor({ title: 'Water the plants', scope: 'Acme', setBy: null });
-  const theirs = speechFor({ title: 'Water the plants', scope: 'Acme', setBy: 'Sam' });
-
-  assert.ok(!own.includes('scheduled for you by'));
-  assert.ok(theirs.includes('scheduled for you by Sam.'));
-});
-
-ok('every clause ends in a full stop, because Polly pauses at one', () => {
-  // Without the stops the clauses run together into one unintelligible breath.
-  const say = speechFor({ title: 'Ship it', scope: 'Acme', setBy: 'Sam' });
-  for (const clause of say.split(' ').join(' ').split('. ')) {
-    assert.ok(clause.trim().length > 0, 'an empty clause reached the script');
-  }
-  assert.ok(say.endsWith('Goodbye.'));
-});
-
-ok('a title with newlines or runs of space is flattened', () => {
-  const say = speechFor({ title: 'Line one\n\n   Line two', scope: 'Acme', setBy: null });
-  assert.ok(!say.includes('\n'), 'a newline reached the spoken text');
-  assert.ok(!say.includes('  '), 'a double space reached the spoken text');
-  assert.ok(say.includes('Line one Line two.'));
-});
-
-ok('a title that already ends in punctuation gains no second stop', () => {
-  const say = speechFor({ title: 'Are we shipping?', scope: 'Acme', setBy: null });
-  assert.ok(!say.includes('?.'), 'punctuation was doubled');
-});
-
-ok('the whole script fits the voice service bound', () => {
-  // `services/voice` rejects anything over 1000 characters, and a rejected call
-  // is a reminder that never rings. 200 is the schema cap on a title.
-  const say = speechFor({
-    title: 'x'.repeat(200),
-    scope: 'y'.repeat(80),
-    setBy: 'z'.repeat(80),
-  });
-  assert.ok(say.length <= 1000, `the longest possible script is ${say.length} characters`);
-});
-
-ok('a verification code is read one digit at a time, twice', () => {
-  const say = speechForCode('102345');
-
-  // "102345" spoken as a number is "one hundred two thousand three hundred
-  // forty-five", which nobody can type back.
-  assert.ok(!say.includes('102345'), 'the code was left as one number');
-  assert.ok(say.includes('1. 0. 2. 3. 4. 5.'), 'the digits are not separated');
-  assert.equal(say.match(/1\. 0\. 2\. 3\. 4\. 5/g)?.length, 2, 'the code is not repeated');
-});
-
-ok('a leading zero survives into the spoken code', () => {
-  // `mintCode` pads to six, so `000123` is a real code and must not be read
-  // as "one hundred twenty-three".
-  const say = speechForCode('000123');
-  assert.ok(say.includes('0. 0. 0. 1. 2. 3.'));
-});
-
-/* -------------------------------------------------------------------------- */
-/* 8. Recurring ticket occurrence arithmetic                                   */
-/*                                                                             */
-/* `nextOccurrence` is the whole no-duplicate guarantee for RecurringTicket,   */
-/* joining `nextRun` above -- see item 6 in the header for what each property  */
-/* below protects against.                                                    */
+/* `nextOccurrence` is the whole no-duplicate guarantee for RecurringTicket --  */
+/* see item 5 in the header for what each property below protects against.     */
 /* -------------------------------------------------------------------------- */
 
 console.log('\nrecurring tickets');

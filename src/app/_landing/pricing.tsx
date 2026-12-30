@@ -92,7 +92,7 @@ export function PricingPlans() {
           price="Free"
           unit="for one person"
           detail={`With two or more people, $${BASIC.perPerson} per person a month.`}
-          features={['Boards, issues and cycles', 'Reminders and recurring issues', 'MCP server for your agents']}
+          features={['Boards, issues and cycles', 'Recurring issues and documents', 'MCP server for your agents']}
         />
         <PlanCard
           plan={TEAM}

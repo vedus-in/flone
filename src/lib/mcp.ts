@@ -1,22 +1,21 @@
 import 'server-only';
 
-import { Priority, ReminderChannel, ReminderRepeat, Role, TicketRepeat } from '@prisma/client';
+import { Priority, Role, TicketRepeat } from '@prisma/client';
 
 import {
   AuthzError,
   boardPath,
-  challengesPath,
   cyclesPath,
   docsPath,
   documentPath,
   isNextControlFlowError,
   issuesPath,
   publicDocumentPath,
+  orgIssuesPath,
   orgPath,
   projectPath,
   projectSettingsPath,
   recurringPath,
-  remindersPath,
   requireAdmin,
   requireBoard,
   requireDocument,
@@ -34,19 +33,12 @@ import {
   type TicketCtx,
 } from '@/lib/authz';
 import { prisma } from '@/lib/db';
-import { CHALLENGE_COLUMNS, columnForStateType } from '@/lib/challenges';
 import { ensureCycles } from '@/lib/cycles';
 import { ancestorChain, descendantIds, flattenTree } from '@/lib/documents';
 import { appUrl } from '@/lib/email';
 import { listNavTree } from '@/lib/nav';
-import {
-  CHANNEL_CALLS,
-  CHANNEL_EMAILS,
-  CHANNEL_LABEL,
-  REPEAT_LABEL,
-  TICKET_REPEAT_LABEL,
-  formatWhen,
-} from '@/lib/reminder-math';
+import { FOCUS_ORDER } from '@/lib/org-issues';
+import { TICKET_REPEAT_LABEL, formatWhen } from '@/lib/schedule-math';
 import type { ActionResult } from '@/lib/result';
 import { getAppSettings, isRegistrationOpen } from '@/lib/settings';
 import { listStates } from '@/lib/states';
@@ -76,14 +68,9 @@ import {
   updateProject,
 } from '@/app/(app)/orgs/[orgSlug]/[workspaceSlug]/[projectKey]/actions';
 import {
-  addChallenge,
-  moveChallenge,
-  removeChallenge,
-} from '@/app/(app)/orgs/[orgSlug]/challenges/actions';
-import {
-  createReminder,
-  deleteReminder,
-} from '@/app/(app)/orgs/[orgSlug]/reminders/actions';
+  addFocus,
+  removeFocus,
+} from '@/app/(app)/orgs/[orgSlug]/issues/actions';
 import {
   createDocument,
   deleteDocument,
@@ -120,8 +107,8 @@ import {
  * The MCP tool surface (transport lives in `src/app/api/mcp/route.ts`).
  *
  * It covers organizations, members, projects, boards, issues, comments,
- * documents, the per-person Daily Challenges board, scheduled reminders,
- * recurring tickets, saved views and site administration. Workflow states,
+ * documents, the per-person Focus list, recurring tickets, saved
+ * views and site administration. Workflow states,
  * labels and cycles are readable and referable by name, but not yet editable
  * here — see the gap list at the foot of this comment.
  *
@@ -149,8 +136,7 @@ import {
  * very token making the call. `login` / `register` mint credentials — a caller
  * holding a token is already authenticated, and account creation stays a human
  * act behind the registration flag. `createMcpToken` mints a credential for the
- * same reason, and phone verification places a real phone call, which is not
- * something a model should be able to trigger on a colleague's handset.
+ * same reason.
  *
  * NOT everything the web UI can do is here yet. Known read/write gaps, none of
  * them load-bearing for the tools above: workflow-state and label CRUD, cycle
@@ -277,7 +263,7 @@ function optionalInt(args: Args, key: string): number | undefined {
  * Read here rather than through `optionalInt`, whose non-negative rule would
  * reject every timezone east of Greenwich. Defaults to 0, i.e. the wall clock
  * the caller gave is UTC: there is no browser on this side of the API to ask,
- * and guessing a zone from the server's own clock is how a reminder arrives at
+ * and guessing a zone from the server's own clock is how a ticket appears at
  * the wrong hour in a country nobody involved is in.
  */
 function signedOffset(args: Args): number {
@@ -509,80 +495,22 @@ function enumOf<T extends string>(values: readonly T[], label: string, value: st
 
 const PRIORITIES = Object.values(Priority);
 const ROLES = Object.values(Role);
-const REPEATS = Object.values(ReminderRepeat);
-const CHANNELS = Object.values(ReminderChannel);
 /** No ONCE here: a one-time pre-filled ticket is `create_ticket`. */
 const TICKET_REPEATS = Object.values(TicketRepeat);
-const CHALLENGE_COLUMN_IDS = CHALLENGE_COLUMNS.map((column) => column.id);
 
 /**
- * A reminder's recipient, addressed the way a model has one to hand: an email,
- * a userId, or nothing at all for the caller themselves.
- *
- * Resolved through the MEMBERSHIP table of an organization the caller has
- * already been authorized for, so an address outside it is simply not found --
- * this cannot be turned into a way to discover who holds an account elsewhere.
- * `createReminder` re-checks membership with `assertOrgMember` regardless; this
- * only spares the caller having to look an id up first.
- */
-async function resolveRecipient(organizationId: string, needle: string): Promise<string> {
-  const wanted = needle.trim();
-  const membership = await prisma.membership.findFirst({
-    where: {
-      organizationId,
-      OR: [{ userId: wanted }, { user: { email: wanted.toLowerCase() } }],
-    },
-    select: { userId: true },
-  });
-  if (!membership) {
-    throw new ToolError(
-      `No member "${needle}" in this organization. Use get_organization to list who is in it.`,
-    );
-  }
-  return membership.userId;
-}
-
-/**
- * The recipient list, from either `recipients` (an array) or `recipient` (one),
- * defaulting to the caller. Both spellings are accepted because the single form
- * was published first and a client may already be calling it.
- */
-async function resolveRecipients(organizationId: string, args: Args): Promise<string[]> {
-  const many = args.recipients;
-  if (many !== undefined && many !== null) {
-    if (!Array.isArray(many) || many.some((value) => typeof value !== 'string')) {
-      throw new ToolError('"recipients" must be an array of emails or userIds.');
-    }
-    const names = (many as string[]).map((value) => value.trim()).filter(Boolean);
-    if (names.length === 0) throw new ToolError('"recipients" must name at least one person.');
-    const ids = await Promise.all(names.map((name) => resolveRecipient(organizationId, name)));
-    // Two spellings of the same person -- an email and their userId -- must not
-    // become two identical reminders.
-    return [...new Set(ids)];
-  }
-
-  const one = optionalString(args, 'recipient');
-  if (one !== undefined && one.trim() !== '') {
-    return [await resolveRecipient(organizationId, one)];
-  }
-
-  const user = await requireUser();
-  return [user.id];
-}
-
-/**
- * The wall clock `createReminder` expects: `YYYY-MM-DDTHH:mm`.
+ * The wall clock `createRecurringTicket` expects: `YYYY-MM-DDTHH:mm`.
  *
  * Models reach for a full ISO instant far more often than for this, so a
  * trailing `:ss` and a trailing `Z` are trimmed rather than rejected. Both are
- * safe to drop: seconds are below a reminder's resolution, and `Z` agrees with
+ * safe to drop: seconds are below a schedule's resolution, and `Z` agrees with
  * the UTC default that `tzOffsetMinutes` already carries. Anything else is an
  * error the model can act on rather than a time silently landing elsewhere.
  */
-function reminderWallClock(raw: string): string {
+function wallClock(raw: string): string {
   // Captured rather than trimmed: a bare `2026-08-20T09:00` ends in `:00` too,
   // so stripping a trailing `:\d\d` would eat the MINUTES and schedule the
-  // reminder for midnight.
+  // ticket for midnight.
   const match = /^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2})(?::\d{2})?(?:\.\d+)?Z?$/.exec(raw.trim());
   if (!match) {
     throw new ToolError(
@@ -2032,19 +1960,19 @@ export const TOOLS: Tool[] = [
   },
 
   /* ------------------------------------------------------------------ */
-  /* Daily Challenges                                                    */
+  /* Focus                                                               */
   /*                                                                     */
   /* PRIVATE BY CONSTRUCTION. Every query below is keyed on the session's */
   /* own user id, so there is no argument anywhere in this section that   */
-  /* could name another person's board -- no filter to forget and no role */
-  /* to check. Picking is per-person; the status a move writes is not.    */
+  /* could name another person's list -- no filter to forget and no role  */
+  /* to check.                                                           */
   /* ------------------------------------------------------------------ */
 
   {
-    name: 'list_challenges',
-    title: 'Read your Daily Challenges board',
+    name: 'list_focus',
+    title: 'Read your Focus list',
     description:
-      "The signed-in user's own cherry-picked board for one organization, grouped by column. Picks are private: this is never anyone else's board.",
+      "The issues the signed-in user has starred to concentrate on, across every project in one organization, in the order they arranged them. Private: this is never anyone else's list. Finished issues stay on it until they are removed.",
     inputSchema: {
       type: 'object',
       properties: { orgSlug: ORG_SLUG },
@@ -2058,16 +1986,11 @@ export const TOOLS: Tool[] = [
       const picks = await prisma.challengePick.findMany({
         where: {
           userId: ctx.user.id,
-          ticket: { project: { organizationId: ctx.org.id } },
+          // A star outlives access to the project, so the project is asked for
+          // again on every read.
+          ticket: { project: visibleProject(ctx.user.id, { organizationId: ctx.org.id }) },
         },
-        // Same order the page renders in, arrangement included, so a caller
-        // reads the board the person actually sees.
-        orderBy: [
-          { position: 'asc' },
-          { ticket: { priority: 'desc' } },
-          { ticket: { updatedAt: 'desc' } },
-          { id: 'asc' },
-        ],
+        orderBy: FOCUS_ORDER,
         select: {
           ticket: {
             select: {
@@ -2084,16 +2007,15 @@ export const TOOLS: Tool[] = [
         },
       });
 
-      const columns = Object.fromEntries(
-        CHALLENGE_COLUMNS.map((column) => [column.id, [] as unknown[]]),
-      );
-
-      for (const { ticket } of picks) {
-        columns[columnForStateType(ticket.state.type)].push({
+      return {
+        organization: ctx.org.name,
+        url: `${orgIssuesPath(ctx.org)}?tab=focus`,
+        issues: picks.map(({ ticket }) => ({
           ticketId: ticket.id,
           ref: `${ticket.project.key}-${ticket.number}`,
           title: ticket.title,
           status: ticket.state.name,
+          statusType: ticket.state.type,
           priority: ticket.priority,
           project: ticket.project.name,
           url: ticketPath(
@@ -2107,30 +2029,16 @@ export const TOOLS: Tool[] = [
             },
             ticket.number,
           ),
-        });
-      }
-
-      return {
-        organization: ctx.org.name,
-        url: challengesPath(ctx.org),
-        // Named so a caller knows what each column MEANS before moving a card
-        // into it -- in particular that "completed" writes no status at all.
-        columns: CHALLENGE_COLUMNS.map((column) => ({
-          id: column.id,
-          name: column.name,
-          meaning: column.hint,
-          setsStatus: column.sets,
-          issues: columns[column.id],
         })),
       };
     },
   },
 
   {
-    name: 'add_challenge',
-    title: 'Pick up an issue',
+    name: 'add_focus',
+    title: 'Add an issue to your Focus list',
     description:
-      "Put an issue on the signed-in user's own Daily Challenges board. Writes nothing to the issue, so nobody else's view changes. Picking the same issue twice is a no-op.",
+      "Star an issue for the signed-in user. Writes nothing to the issue, so nobody else's view changes. Adding the same issue twice is a no-op.",
     inputSchema: {
       type: 'object',
       properties: { ticketId: TICKET_ID },
@@ -2140,21 +2048,21 @@ export const TOOLS: Tool[] = [
     annotations: { idempotentHint: true },
     run: async (args) => {
       const ctx = await requireTicketArg(args);
-      must(await addChallenge({ ticketId: ctx.ticket.id }));
+      must(await addFocus({ ticketId: ctx.ticket.id }));
       return {
         ok: true,
         ticketId: ctx.ticket.id,
         ref: `${ctx.project.key}-${ctx.ticket.number}`,
-        url: challengesPath(ctx.org),
+        url: `${orgIssuesPath(ctx.org)}?tab=focus`,
       };
     },
   },
 
   {
-    name: 'remove_challenge',
-    title: 'Drop an issue from your board',
+    name: 'remove_focus',
+    title: 'Take an issue off your Focus list',
     description:
-      "Take an issue off the signed-in user's own board. Writes nothing to the issue itself — its status is untouched.",
+      "Unstar an issue for the signed-in user. Writes nothing to the issue itself — its status is untouched. To change the status, use move_ticket.",
     inputSchema: {
       type: 'object',
       properties: { ticketId: TICKET_ID },
@@ -2164,261 +2072,8 @@ export const TOOLS: Tool[] = [
     annotations: { idempotentHint: true },
     run: async (args) => {
       const ctx = await requireTicketArg(args);
-      must(await removeChallenge({ ticketId: ctx.ticket.id }));
+      must(await removeFocus({ ticketId: ctx.ticket.id }));
       return { ok: true, ticketId: ctx.ticket.id, removed: true };
-    },
-  },
-
-  {
-    name: 'move_challenge',
-    title: 'Move a card on your board',
-    description:
-      'Move a picked issue between columns. To-do, In Progress and Done change the issue\'s REAL status, visible to everyone; "completed" writes no status at all and only clears the card from your own board.',
-    inputSchema: {
-      type: 'object',
-      properties: {
-        ticketId: TICKET_ID,
-        column: {
-          ...STRING,
-          enum: CHALLENGE_COLUMN_IDS,
-          description: 'todo, in-progress, done, or completed (clears it from your board only).',
-        },
-      },
-      required: ['ticketId', 'column'],
-      additionalProperties: false,
-    },
-    run: async (args) => {
-      const ctx = await requireTicketArg(args);
-      const column = requiredString(args, 'column').trim().toLowerCase();
-      if (!(CHALLENGE_COLUMN_IDS as readonly string[]).includes(column)) {
-        throw new ToolError(`"column" must be one of: ${CHALLENGE_COLUMN_IDS.join(', ')}.`);
-      }
-      must(await moveChallenge({ ticketId: ctx.ticket.id, column }));
-      return { ok: true, ticketId: ctx.ticket.id, column };
-    },
-  },
-
-  /* ------------------------------------------------------------------ */
-  /* Reminders                                                           */
-  /*                                                                     */
-  /* Scheduled email, at organization or project scope, addressed to any */
-  /* member. There is no browser here to supply a timezone, so a wall    */
-  /* clock is read as UTC unless `tzOffsetMinutes` says otherwise.       */
-  /* ------------------------------------------------------------------ */
-
-  {
-    name: 'list_reminders',
-    title: 'List reminders',
-    description:
-      'Every scheduled reminder in one organization — what it says, when it next sends, how often, and who receives it. Everyone in the organization can see all of them.',
-    inputSchema: {
-      type: 'object',
-      properties: { orgSlug: ORG_SLUG },
-      required: ['orgSlug'],
-      additionalProperties: false,
-    },
-    annotations: { readOnlyHint: true },
-    run: async (args) => {
-      const ctx = await requireOrgBySlug(requiredString(args, 'orgSlug'));
-
-      const reminders = await prisma.reminder.findMany({
-        // Scoped reminders name their project, so the list is narrowed by the
-        // same predicate the web page uses. Org-wide reminders carry no project
-        // and are not narrowed.
-        where: {
-          organizationId: ctx.org.id,
-          OR: [{ projectId: null }, { project: visibleProject(ctx.user.id) }],
-        },
-        orderBy: [{ nextRunAt: { sort: 'asc', nulls: 'last' } }, { createdAt: 'desc' }],
-        select: {
-          id: true,
-          title: true,
-          repeat: true,
-          channel: true,
-          nextRunAt: true,
-          lastSentAt: true,
-          tzOffsetMinutes: true,
-          project: { select: { name: true, key: true } },
-          recipient: {
-            select: {
-              id: true,
-              name: true,
-              email: true,
-              emailVerified: true,
-              // `phoneVerified` only, NEVER the number itself. Every member of
-              // the organization can call this tool, and a roster of
-              // colleagues' phone numbers is not something reading the reminder
-              // list should hand out -- the same rule the web page follows.
-              phoneVerified: true,
-            },
-          },
-          createdBy: { select: { name: true } },
-        },
-      });
-
-      return {
-        organization: ctx.org.name,
-        url: remindersPath(ctx.org),
-        reminders: reminders.map((reminder) => {
-          // What this row will ACTUALLY do, which is not the same as what it was
-          // set to. A channel whose destination has never been confirmed is
-          // claimed, advanced and delivered nowhere -- the feature's one silent
-          // failure, and the reason this is computed rather than assumed.
-          //
-          // Mirrors `runDueReminders` exactly: it counts a row as delivered if
-          // ANY requested channel got through, so BOTH with only a confirmed
-          // email is still deliverable, just not by phone.
-          const wantsEmail = CHANNEL_EMAILS[reminder.channel];
-          const wantsCall = CHANNEL_CALLS[reminder.channel];
-          const byEmail = wantsEmail && reminder.recipient.emailVerified !== null;
-          const byCall = wantsCall && reminder.recipient.phoneVerified !== null;
-
-          return {
-            reminderId: reminder.id,
-            title: reminder.title,
-            repeat: reminder.repeat,
-            repeatLabel: REPEAT_LABEL[reminder.repeat],
-            channel: reminder.channel,
-            channelLabel: CHANNEL_LABEL[reminder.channel],
-            // Both: the instant is what to reason about, the label is what the
-            // recipient will actually read in the message.
-            nextRunAt: reminder.nextRunAt?.toISOString() ?? null,
-            nextRunLocal: reminder.nextRunAt
-              ? formatWhen(reminder.nextRunAt, reminder.tzOffsetMinutes)
-              : null,
-            lastSentAt: reminder.lastSentAt?.toISOString() ?? null,
-            scope: reminder.project ? 'project' : 'organization',
-            projectKey: reminder.project?.key ?? null,
-            recipient: reminder.recipient.name,
-            recipientEmail: reminder.recipient.email,
-            deliverable: byEmail || byCall,
-            // Per-channel, so a BOTH reminder that will email but never ring is
-            // legible as exactly that rather than a flat "deliverable: true".
-            willEmail: byEmail,
-            willCall: byCall,
-            setBy: reminder.createdBy.name,
-          };
-        }),
-      };
-    },
-  },
-
-  {
-    name: 'create_reminder',
-    title: 'Schedule a reminder',
-    description:
-      'Schedule an email reminder for yourself or any number of teammates, about the whole organization or one project. Each recipient gets their own reminder. `runAt` is a wall clock (2026-08-20T09:00), read as UTC unless `tzOffsetMinutes` is given. It must be in the future. Any member may schedule one, for anyone in the organization.',
-    inputSchema: {
-      type: 'object',
-      properties: {
-        orgSlug: ORG_SLUG,
-        title: { ...STRING, description: 'What to be reminded about. Becomes the subject line.' },
-        runAt: { ...STRING, description: 'First send, as 2026-08-20T09:00.' },
-        repeat: {
-          ...STRING,
-          enum: REPEATS,
-          description: 'ONCE, DAILY or WEEKLY. Defaults to ONCE.',
-        },
-        channel: {
-          ...STRING,
-          enum: CHANNELS,
-          description:
-            'EMAIL, CALL or BOTH. Defaults to EMAIL. A CALL needs a phone number the recipient has confirmed on their own account — nobody else can set one for them, and an unconfirmed number is silently never rung. Check `willCall` in list_reminders afterwards.',
-        },
-        projectKey: {
-          ...STRING,
-          description: 'Scope it to one project. Omit for the whole organization.',
-        },
-        recipients: {
-          type: 'array',
-          items: STRING,
-          description:
-            'Emails or userIds of members to remind. Each gets their own reminder, which they can delete without affecting the others. Omit to remind yourself.',
-        },
-        recipient: {
-          ...STRING,
-          description: 'One member, as an email or userId. Use `recipients` for several.',
-        },
-        tzOffsetMinutes: {
-          type: 'integer',
-          description:
-            "The recipient's UTC offset in minutes as getTimezoneOffset() reports it — Berlin in summer is -120. Defaults to 0, i.e. runAt is UTC.",
-        },
-      },
-      required: ['orgSlug', 'title', 'runAt'],
-      additionalProperties: false,
-    },
-    run: async (args) => {
-      const ctx = await requireOrgBySlug(requiredString(args, 'orgSlug'));
-
-      const repeat = (optionalString(args, 'repeat') ?? ReminderRepeat.ONCE).toUpperCase();
-      if (!(REPEATS as string[]).includes(repeat)) {
-        throw new ToolError(`"repeat" must be one of: ${REPEATS.join(', ')}.`);
-      }
-
-      // Defaults to EMAIL, matching the column default: a caller who does not
-      // mention a channel cannot accidentally schedule a phone call.
-      const channel = (optionalString(args, 'channel') ?? ReminderChannel.EMAIL).toUpperCase();
-      if (!(CHANNELS as string[]).includes(channel)) {
-        throw new ToolError(`"channel" must be one of: ${CHANNELS.join(', ')}.`);
-      }
-
-      const projectKey = optionalString(args, 'projectKey');
-      // Resolved through the membership-scoped loader, so a key from another
-      // tenant is not found rather than silently scoped to the wrong project.
-      const scope = projectKey
-        ? (await requireProjectByKeyInOrg(ctx.org.slug, projectKey.toUpperCase())).project.id
-        : 'ORG';
-
-      const recipientIds = await resolveRecipients(ctx.org.id, args);
-
-      const tzOffsetMinutes = signedOffset(args);
-
-      must(
-        await createReminder(
-          null,
-          form({
-            orgSlug: ctx.org.slug,
-            title: requiredString(args, 'title'),
-            runAt: reminderWallClock(requiredString(args, 'runAt')),
-            repeat,
-            channel,
-            scope,
-            recipientIds,
-            tzOffsetMinutes: String(tzOffsetMinutes),
-          }),
-        ),
-      );
-
-      return {
-        ok: true,
-        recipients: recipientIds.length,
-        channel,
-        url: remindersPath(ctx.org),
-      };
-    },
-  },
-
-  {
-    name: 'delete_reminder',
-    title: 'Delete a reminder',
-    description:
-      'Stop a reminder. Whoever set it, whoever receives it, and any admin may delete one. There is no edit — delete and schedule another.',
-    inputSchema: {
-      type: 'object',
-      properties: {
-        orgSlug: ORG_SLUG,
-        reminderId: { ...STRING, description: 'From list_reminders.' },
-      },
-      required: ['orgSlug', 'reminderId'],
-      additionalProperties: false,
-    },
-    annotations: { destructiveHint: true },
-    run: async (args) => {
-      const orgSlug = requiredString(args, 'orgSlug');
-      const reminderId = requiredId(args, 'reminderId');
-      must(await deleteReminder(null, form({ orgSlug, reminderId })));
-      return { ok: true, deleted: reminderId };
     },
   },
 
@@ -2430,9 +2085,8 @@ export const TOOLS: Tool[] = [
   /* update_ticket all work on it, and nothing links it back here -- so  */
   /* these tools are about the SCHEDULE, not about the work.             */
   /*                                                                     */
-  /* Same timezone rule as reminders: there is no browser here to supply */
-  /* an offset, so a wall clock is read as UTC unless `tzOffsetMinutes`  */
-  /* says otherwise.                                                     */
+  /* There is no browser here to supply a timezone offset, so a wall     */
+  /* clock is read as UTC unless `tzOffsetMinutes` says otherwise.       */
   /* ------------------------------------------------------------------ */
 
   {
@@ -2583,7 +2237,7 @@ export const TOOLS: Tool[] = [
         projectKey: ctx.project.key,
         title: requiredString(args, 'title'),
         description: optionalString(args, 'description') ?? '',
-        runAt: reminderWallClock(requiredString(args, 'runAt')),
+        runAt: wallClock(requiredString(args, 'runAt')),
         repeat: enumOf(TICKET_REPEATS, 'repeat', requiredString(args, 'repeat')),
         assigneeId,
         tzOffsetMinutes: String(signedOffset(args)),
@@ -2723,7 +2377,7 @@ export const TOOLS: Tool[] = [
             orgSlug: ctx.org.slug,
             projectKey: ctx.project.key,
             recurringTicketId: requiredId(args, 'recurringTicketId'),
-            runAt: reminderWallClock(requiredString(args, 'runAt')),
+            runAt: wallClock(requiredString(args, 'runAt')),
             repeat: enumOf(TICKET_REPEATS, 'repeat', requiredString(args, 'repeat')),
             tzOffsetMinutes: String(signedOffset(args)),
           }),
