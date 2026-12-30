@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { Priority, Role, TicketRepeat } from '@prisma/client';
+import { Priority, Role, TicketRepeat, WorkflowStateType } from '@prisma/client';
 
 import {
   AuthzError,
@@ -11,6 +11,7 @@ import {
   isNextControlFlowError,
   issuesPath,
   publicDocumentPath,
+  orgAgentsPath,
   orgIssuesPath,
   orgPath,
   projectPath,
@@ -18,6 +19,7 @@ import {
   recurringPath,
   requireAdmin,
   requireBoard,
+  requireComment,
   requireDocument,
   requireOrgBySlug,
   // Tools address a project by (orgSlug, projectKey) and have no URL to prove
@@ -32,6 +34,7 @@ import {
   type BoardCtx,
   type TicketCtx,
 } from '@/lib/authz';
+import { agentInstructions } from '@/lib/agent-text';
 import { prisma } from '@/lib/db';
 import { ensureCycles } from '@/lib/cycles';
 import { ancestorChain, descendantIds, flattenTree } from '@/lib/documents';
@@ -39,6 +42,7 @@ import { appUrl } from '@/lib/email';
 import { listNavTree } from '@/lib/nav';
 import { FOCUS_ORDER } from '@/lib/org-issues';
 import { TICKET_REPEAT_LABEL, formatWhen } from '@/lib/schedule-math';
+import { isOpen } from '@/lib/model';
 import type { ActionResult } from '@/lib/result';
 import { getAppSettings, isRegistrationOpen } from '@/lib/settings';
 import { listStates } from '@/lib/states';
@@ -46,6 +50,7 @@ import { COLOR_TOKENS, STATE_ORDER, TICKET_ORDER, cuid } from '@/lib/validation'
 
 import { setRegistration, setUserAdmin } from '@/app/(app)/admin/actions';
 import { createOrganization } from '@/app/(app)/orgs/new/actions';
+import { createAgent } from '@/app/(app)/orgs/[orgSlug]/settings/agents/actions';
 import { createWorkspace } from '@/app/(app)/orgs/[orgSlug]/actions';
 import { createProject } from '@/app/(app)/orgs/[orgSlug]/[workspaceSlug]/actions';
 import {
@@ -131,6 +136,10 @@ import {
  * `@/lib/session`), so an MCP client is precisely as privileged as the person
  * who minted the token — never more. A MEMBER's token cannot delete an
  * organization here any more than their browser can.
+ *
+ * The same token can act as one of that person's AGENTS, by carrying an agent id.
+ * That is settled in the route before a tool runs (`runAs`), so the tools below
+ * simply find a different caller in `requireUser()`.
  *
  * Deliberately absent, and the list is exhaustive. `signOut` would revoke the
  * very token making the call. `login` / `register` mint credentials — a caller
@@ -456,13 +465,16 @@ async function resolveLabels(projectId: string, names: string[]): Promise<string
   });
 }
 
-/** People are addressed by email or id; never by display name, which is ambiguous. */
+/** "me", an email, an agent id or a user id; never a display name, which is ambiguous. */
+async function whoIs(needle: string) {
+  const wanted = needle.trim().toLowerCase();
+  if (wanted === 'me') return { id: (await requireUser()).id };
+  return { OR: [{ id: needle }, { email: wanted }, { agentId: wanted }] };
+}
+
 async function resolveMember(organizationId: string, needle: string): Promise<string> {
   const membership = await prisma.membership.findFirst({
-    where: {
-      organizationId,
-      user: { OR: [{ id: needle }, { email: needle.trim().toLowerCase() }] },
-    },
+    where: { organizationId, user: await whoIs(needle) },
     select: { userId: true },
   });
   // NOT_FOUND rather than "no such user": assignment must not become a probe for
@@ -548,6 +560,8 @@ type Tool = {
     additionalProperties: false;
   };
   annotations?: { readOnlyHint?: boolean; destructiveHint?: boolean; idempotentHint?: boolean };
+  /** Always runs as the person, even when an agent calls it: it is about them. */
+  personal?: boolean;
   run: (args: Args) => Promise<unknown>;
 };
 
@@ -579,14 +593,19 @@ export const TOOLS: Tool[] = [
     name: 'whoami',
     title: 'Who am I',
     description:
-      'The person this token acts as. Every other tool is scoped to them, so this is who "assigned to me" means.',
+      'Who you are acting as: the person this token belongs to, or their agent when an agent id is given. This is who "me" means.',
     inputSchema: { type: 'object', properties: {}, additionalProperties: false },
     annotations: { readOnlyHint: true },
     run: async () => {
       const user = await requireUser();
       // `sessionId` is deliberately not returned: it identifies the credential
       // rather than the person, and nothing outside `@/lib/session` needs it.
-      return { userId: user.id, name: user.name, email: user.email };
+      if (!user.agentOwnerId) return { userId: user.id, name: user.name, email: user.email };
+      const owner = await prisma.user.findUnique({
+        where: { id: user.agentOwnerId },
+        select: { name: true },
+      });
+      return { userId: user.id, name: user.name, agent: true, worksFor: owner?.name ?? null };
     },
   },
 
@@ -594,7 +613,7 @@ export const TOOLS: Tool[] = [
     name: 'get_organization',
     title: 'Read an organization',
     description:
-      'One organization: your role in it, its members (with the membershipId that set_member_role and remove_member need), and its projects and boards.',
+      'One organization: your role in it, its members and agents (with the membershipId that set_member_role and remove_member need), and its projects and boards.',
     inputSchema: {
       type: 'object',
       properties: { orgSlug: ORG_SLUG },
@@ -612,7 +631,7 @@ export const TOOLS: Tool[] = [
           select: {
             id: true,
             role: true,
-            user: { select: { id: true, name: true, email: true } },
+            user: { select: { id: true, name: true, email: true, agentId: true } },
           },
         }),
         prisma.project.findMany({
@@ -636,13 +655,23 @@ export const TOOLS: Tool[] = [
         orgSlug: ctx.org.slug,
         yourRole: ctx.role,
         url: orgPath(ctx.org),
-        members: members.map((row) => ({
-          membershipId: row.id,
-          userId: row.user.id,
-          name: row.user.name,
-          email: row.user.email,
-          role: row.role,
-        })),
+        members: members
+          .filter((row) => !row.user.agentId)
+          .map((row) => ({
+            membershipId: row.id,
+            userId: row.user.id,
+            name: row.user.name,
+            email: row.user.email,
+            role: row.role,
+          })),
+        agents: members
+          .filter((row) => row.user.agentId)
+          .map((row) => ({
+            membershipId: row.id,
+            agentId: row.user.agentId,
+            name: row.user.name,
+            role: row.role,
+          })),
         projects: projects.map((project) => ({
           projectKey: project.key,
           name: project.name,
@@ -693,7 +722,10 @@ export const TOOLS: Tool[] = [
         prisma.membership.findMany({
           where: { organizationId: ctx.org.id },
           orderBy: [{ user: { name: 'asc' } }, { userId: 'asc' }],
-          select: { role: true, user: { select: { id: true, name: true, email: true } } },
+          select: {
+            role: true,
+            user: { select: { id: true, name: true, email: true, agentId: true } },
+          },
         }),
       ]);
 
@@ -717,12 +749,17 @@ export const TOOLS: Tool[] = [
               updatedAt: ticket.updatedAt.toISOString(),
             })),
         })),
-        members: members.map((row) => ({
-          userId: row.user.id,
-          name: row.user.name,
-          email: row.user.email,
-          role: row.role,
-        })),
+        members: members
+          .filter((row) => !row.user.agentId)
+          .map((row) => ({
+            userId: row.user.id,
+            name: row.user.name,
+            email: row.user.email,
+            role: row.role,
+          })),
+        agents: members
+          .filter((row) => row.user.agentId)
+          .map((row) => ({ agentId: row.user.agentId, name: row.user.name })),
       };
     },
   },
@@ -767,7 +804,7 @@ export const TOOLS: Tool[] = [
             },
           },
           createdBy: { select: { name: true } },
-          assignee: { select: { id: true, name: true, email: true } },
+          assignee: { select: { id: true, name: true, email: true, agentId: true } },
           comments: {
             orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
             select: {
@@ -790,7 +827,13 @@ export const TOOLS: Tool[] = [
         statusType: detail.state.type,
         priority: detail.priority,
         dueDate: isoDate(detail.dueDate),
-        assignee: detail.assignee,
+        assignee: detail.assignee && {
+          id: detail.assignee.id,
+          name: detail.assignee.name,
+          ...(detail.assignee.agentId
+            ? { agentId: detail.assignee.agentId }
+            : { email: detail.assignee.email }),
+        },
         // Null is a legitimate answer for both: an issue need not be on a board
         // and need not be in a cycle.
         board: detail.board?.name ?? null,
@@ -830,20 +873,27 @@ export const TOOLS: Tool[] = [
     name: 'search_tickets',
     title: 'Search tickets',
     description:
-      'Case-insensitive substring search over ticket titles and descriptions, across every board the user can reach.',
+      'Case-insensitive substring search over ticket titles and descriptions, across every board the user can reach, or everything open that is assigned to somebody. Give a query, an assignee, or both.',
     inputSchema: {
       type: 'object',
       properties: {
         query: STRING,
+        assignee: {
+          ...STRING,
+          description: '"me", an email, an agentId or a userId. Without a query, finished issues are left out.',
+        },
         limit: { type: 'integer', minimum: 1, maximum: 50, description: 'Default 20.' },
       },
-      required: ['query'],
       additionalProperties: false,
     },
     annotations: { readOnlyHint: true },
     run: async (args) => {
       const user = await requireUser();
-      const query = requiredString(args, 'query');
+      const query = optionalString(args, 'query')?.trim() ?? '';
+      const assignee = optionalString(args, 'assignee')?.trim() ?? '';
+      if (query === '' && assignee === '') {
+        throw new ToolError('"query" is required unless you pass an "assignee".');
+      }
       const limit = Math.min(optionalInt(args, 'limit') ?? 20, 50) || 20;
 
       // The membership predicate is part of the lookup, exactly as in @/lib/authz:
@@ -853,10 +903,15 @@ export const TOOLS: Tool[] = [
       const rows = await prisma.ticket.findMany({
         where: {
           project: visibleProject(user.id),
-          OR: [
-            { title: { contains: query, mode: 'insensitive' } },
-            { description: { contains: query, mode: 'insensitive' } },
-          ],
+          ...(assignee === '' ? {} : { assignee: await whoIs(assignee) }),
+          ...(query === ''
+            ? { state: { type: { in: Object.values(WorkflowStateType).filter(isOpen) } } }
+            : {
+                OR: [
+                  { title: { contains: query, mode: 'insensitive' as const } },
+                  { description: { contains: query, mode: 'insensitive' as const } },
+                ],
+              }),
         },
         orderBy: [{ updatedAt: 'desc' }, { id: 'asc' }],
         take: limit,
@@ -1156,6 +1211,67 @@ export const TOOLS: Tool[] = [
         ),
       );
       return { ok: true };
+    },
+  },
+
+  /* ------------------------------------------------------------------ */
+  /* Agents                                                              */
+  /* ------------------------------------------------------------------ */
+
+  {
+    name: 'create_agent',
+    title: 'Create an agent',
+    description:
+      "Create an agent: a named worker belonging to the token's owner, so that work done for one codebase or role shows under its own name. Returns the agent id, and the instructions to save in that project's CLAUDE.md or AGENTS.md. ADMIN or OWNER. Only when the user asks for one.",
+    inputSchema: {
+      type: 'object',
+      properties: {
+        orgSlug: ORG_SLUG,
+        name: { ...STRING, description: 'How it signs its work, e.g. the codebase it works on.' },
+        role: {
+          type: 'string',
+          enum: ['ADMIN', 'MEMBER'],
+          description: 'Default MEMBER. ADMIN also manages projects, boards, labels and members.',
+        },
+      },
+      required: ['orgSlug', 'name'],
+      additionalProperties: false,
+    },
+    // An agent cannot own an agent; asked by one, this makes a sibling.
+    personal: true,
+    run: async (args) => {
+      const ctx = await requireOrgBySlug(requiredString(args, 'orgSlug'));
+      const name = requiredString(args, 'name').trim();
+      const role = optionalString(args, 'role');
+      must(
+        await createAgent(
+          null,
+          form({
+            orgSlug: ctx.org.slug,
+            name,
+            role: role ? enumOf(['ADMIN', 'MEMBER'] as const, 'role', role) : Role.MEMBER,
+          }),
+        ),
+      );
+
+      const created = await prisma.user.findFirst({
+        where: {
+          agentOwnerId: ctx.user.id,
+          name,
+          memberships: { some: { organizationId: ctx.org.id } },
+        },
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        select: { agentId: true },
+      });
+      const agentId = created?.agentId ?? null;
+      return {
+        ok: true,
+        agentId,
+        name,
+        instructions:
+          agentId && agentInstructions({ name, agentId, ownerName: ctx.user.name }),
+        url: orgAgentsPath(ctx.org),
+      };
     },
   },
 
@@ -1568,7 +1684,7 @@ export const TOOLS: Tool[] = [
         board: { ...STRING, description: 'Board name or id. Omit to file it under no board.' },
         cycle: { type: 'integer', minimum: 1, description: 'Cycle number, from get_project.' },
         priority: { type: 'string', enum: PRIORITIES },
-        assignee: { ...STRING, description: 'Member email or userId.' },
+        assignee: { ...STRING, description: '"me", a member email, an agentId or a userId.' },
         labels: { type: 'array', items: STRING, description: 'Label names or ids.' },
       },
       required: ['orgSlug', 'projectKey', 'title'],
@@ -1670,7 +1786,10 @@ export const TOOLS: Tool[] = [
         description: { ...STRING, description: 'Empty string clears it.' },
         priority: { type: 'string', enum: PRIORITIES },
         dueDate: { ...STRING, description: 'YYYY-MM-DD, or an empty string to clear it.' },
-        assignee: { ...STRING, description: 'Member email or userId; empty string unassigns.' },
+        assignee: {
+          ...STRING,
+          description: '"me", a member email, an agentId or a userId; empty string unassigns.',
+        },
         board: { ...STRING, description: 'Board name or id; empty string files it under no board.' },
         cycle: {
           ...STRING,
@@ -1882,7 +2001,7 @@ export const TOOLS: Tool[] = [
       const ctx = await requireTicketArg(args);
       const ref = `${ctx.project.key}-${ctx.ticket.number}`;
       await runNavigating(() => deleteIssue(null, form({ ticketId: ctx.ticket.id })));
-      return { ok: true, deleted: ref };
+      return { ok: true, deleted: ref, title: ctx.ticket.title };
     },
   },
 
@@ -1893,7 +2012,7 @@ export const TOOLS: Tool[] = [
   {
     name: 'create_comment',
     title: 'Comment on a ticket',
-    description: 'Post a comment, authored by the owner of the token. Any member may comment.',
+    description: 'Post a comment, signed by whoever you are acting as. Any member may comment.',
     inputSchema: {
       type: 'object',
       properties: { ticketId: TICKET_ID, body: STRING },
@@ -1910,6 +2029,7 @@ export const TOOLS: Tool[] = [
       );
       return {
         ok: true,
+        ticketId: ctx.ticket.id,
         ref: `${ctx.project.key}-${ctx.ticket.number}`,
         url: ticketPath(ctx.org, ctx.project, ctx.ticket.number),
       };
@@ -1931,16 +2051,14 @@ export const TOOLS: Tool[] = [
     },
     annotations: { idempotentHint: true },
     run: async (args) => {
+      const ctx = await requireComment(requiredId(args, 'commentId'));
       must(
         await updateComment(
           null,
-          form({
-            commentId: requiredId(args, 'commentId'),
-            body: requiredString(args, 'body'),
-          }),
+          form({ commentId: ctx.comment.id, body: requiredString(args, 'body') }),
         ),
       );
-      return { ok: true, commentId: requiredId(args, 'commentId') };
+      return { ok: true, commentId: ctx.comment.id, ticketId: ctx.ticket.id };
     },
   },
 
@@ -1956,9 +2074,9 @@ export const TOOLS: Tool[] = [
     },
     annotations: { destructiveHint: true },
     run: async (args) => {
-      const commentId = requiredId(args, 'commentId');
-      must(await deleteComment(null, form({ commentId })));
-      return { ok: true, deleted: commentId };
+      const ctx = await requireComment(requiredId(args, 'commentId'));
+      must(await deleteComment(null, form({ commentId: ctx.comment.id })));
+      return { ok: true, deleted: ctx.comment.id, ticketId: ctx.ticket.id };
     },
   },
 
@@ -1983,6 +2101,7 @@ export const TOOLS: Tool[] = [
       additionalProperties: false,
     },
     annotations: { readOnlyHint: true },
+    personal: true,
     run: async (args) => {
       const ctx = await requireOrgBySlug(requiredString(args, 'orgSlug'));
 
@@ -2049,6 +2168,7 @@ export const TOOLS: Tool[] = [
       additionalProperties: false,
     },
     annotations: { idempotentHint: true },
+    personal: true,
     run: async (args) => {
       const ctx = await requireTicketArg(args);
       must(await addFocus({ ticketId: ctx.ticket.id }));
@@ -2073,6 +2193,7 @@ export const TOOLS: Tool[] = [
       additionalProperties: false,
     },
     annotations: { idempotentHint: true },
+    personal: true,
     run: async (args) => {
       const ctx = await requireTicketArg(args);
       must(await removeFocus({ ticketId: ctx.ticket.id }));
@@ -2123,7 +2244,9 @@ export const TOOLS: Tool[] = [
           nextRunAt: true,
           lastSpawnedAt: true,
           tzOffsetMinutes: true,
-          assignee: { select: { id: true, name: true, email: true, emailVerified: true } },
+          assignee: {
+            select: { id: true, name: true, email: true, emailVerified: true, agentId: true },
+          },
           createdBy: { select: { name: true } },
           labels: { select: { name: true } },
         },
@@ -2155,7 +2278,7 @@ export const TOOLS: Tool[] = [
           lastSpawnedAt: template.lastSpawnedAt?.toISOString() ?? null,
           tzOffsetMinutes: template.tzOffsetMinutes,
           assignee: template.assignee?.name ?? null,
-          assigneeEmail: template.assignee?.email ?? null,
+          assigneeEmail: template.assignee?.agentId ? null : (template.assignee?.email ?? null),
           // An unassigned template mails nobody by design: the issue appearing
           // on the board is the notification. Only flag a real dead end.
           assigneeNotified:
@@ -2196,7 +2319,7 @@ export const TOOLS: Tool[] = [
         assignee: {
           ...STRING,
           description:
-            'Email or userId of the member each issue is assigned to. They get an email every time one appears. Omit for unassigned.',
+            'Who each issue is assigned to: "me", a member email, an agentId or a userId. A person gets an email every time one appears. Omit for unassigned.',
         },
         priority: { ...STRING, enum: PRIORITIES, description: 'Defaults to NONE.' },
         labels: {
@@ -2270,7 +2393,7 @@ export const TOOLS: Tool[] = [
         priority: { ...STRING, enum: PRIORITIES },
         assignee: {
           ...STRING,
-          description: 'Email or userId. Pass "" to unassign.',
+          description: '"me", a member email, an agentId or a userId; empty string unassigns.',
         },
         labels: {
           type: 'array',
@@ -2844,7 +2967,12 @@ export const TOOLS: Tool[] = [
         ),
       );
 
-      return { ok: true, documentId: ctx.document.id, url: documentPath(ctx.org, ctx.project, ctx.document.id) };
+      return {
+        ok: true,
+        documentId: ctx.document.id,
+        title: optionalString(args, 'title') ?? ctx.document.title,
+        url: documentPath(ctx.org, ctx.project, ctx.document.id),
+      };
     },
   },
 
@@ -2881,6 +3009,7 @@ export const TOOLS: Tool[] = [
       return {
         ok: true,
         documentId: ctx.document.id,
+        title: ctx.document.title,
         parentId: parentId === '' ? null : parentId,
         url: documentPath(ctx.org, ctx.project, ctx.document.id),
       };
@@ -2923,6 +3052,7 @@ export const TOOLS: Tool[] = [
       return {
         ok: true,
         documentId: ctx.document.id,
+        title: ctx.document.title,
         shared,
         publicUrl: after?.shareToken ? appUrl(publicDocumentPath(after.shareToken)) : null,
       };
@@ -2959,6 +3089,7 @@ export const TOOLS: Tool[] = [
       return {
         ok: true,
         deleted: ctx.document.id,
+        title: ctx.document.title,
         alsoDeleted: nested,
         url: target ?? docsPath(ctx.org, ctx.project),
       };
@@ -2991,12 +3122,13 @@ export const TOOLS: Tool[] = [
 
       const [users, total, settings, open] = await Promise.all([
         prisma.user.findMany({
+          where: { agentId: null },
           // Never `passwordHash`, and never a session token (SPEC §4.7).
           select: { id: true, name: true, email: true, isAdmin: true, createdAt: true },
           orderBy: [{ isAdmin: 'desc' }, { createdAt: 'asc' }, { id: 'asc' }],
           take: limit,
         }),
-        prisma.user.count(),
+        prisma.user.count({ where: { agentId: null } }),
         getAppSettings(),
         // The flag alone is not the answer: registration re-opens by itself while
         // the instance has no accounts, and this is the one helper that knows it.
@@ -3064,7 +3196,19 @@ export const TOOLS: Tool[] = [
 
 export const TOOLS_BY_NAME = new Map(TOOLS.map((tool) => [tool.name, tool]));
 
+/**
+ * Taken by every tool and read by the route, not by the tools, so it is added
+ * here instead of in each schema above.
+ */
+const AGENT = {
+  ...STRING,
+  description: 'Your agent id, if you were given one. Omit it to act as the person.',
+} as const;
+
 /** The wire shape for `tools/list` — everything except the handler. */
 export function toolDescriptors() {
-  return TOOLS.map(({ run: _run, ...descriptor }) => descriptor);
+  return TOOLS.map(({ run: _run, personal: _personal, inputSchema, ...descriptor }) => ({
+    ...descriptor,
+    inputSchema: { ...inputSchema, properties: { ...inputSchema.properties, agent: AGENT } },
+  }));
 }

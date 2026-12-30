@@ -26,6 +26,7 @@ import {
 /* Closed, user-meaningful literals (SPEC 4.11). Never a Prisma message. */
 const INVALID_INPUT = 'Check the highlighted fields.';
 const SLUG_TAKEN = 'That URL is taken.';
+const NOT_AN_AGENT = 'An agent cannot create an organization.';
 const NO_SLUG_AVAILABLE = 'Could not pick a URL for that name. Choose one yourself.';
 
 const RANDOM_SUFFIX_ATTEMPTS = 5;
@@ -85,6 +86,8 @@ export async function createOrganization(
 
   const result = await runAction(async () => {
     const user = await requireUser();
+    // It would own an organization its person is not in, and could not get into.
+    if (user.agentOwnerId) return fail(NOT_AN_AGENT);
 
     // A blank "advanced" slug field means "derive one", not "an empty slug".
     const rawSlug = formData.get('slug');

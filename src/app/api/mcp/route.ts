@@ -1,9 +1,10 @@
 import { randomUUID } from 'node:crypto';
 
+import { recordActivity, sessionForAgent } from '@/lib/agents';
 import { AuthzError, isNextControlFlowError } from '@/lib/authz';
 import { TOOLS_BY_NAME, ToolError, toolDescriptors } from '@/lib/mcp';
 import { ERRORS } from '@/lib/result';
-import { readSession } from '@/lib/session';
+import { readSession, runAs } from '@/lib/session';
 
 /**
  * Model Context Protocol endpoint — Streamable HTTP transport, stateless.
@@ -21,6 +22,12 @@ import { readSession } from '@/lib/session';
  * The tools themselves re-derive the session and re-walk to the organization,
  * so the check here is only how a bad token becomes a clean 401 instead of a
  * tool error.
+ *
+ * WHO IS ACTING is a second question, answered here and nowhere else. The token
+ * says which person this is; an agent id, sent as the `agent` argument of a call
+ * or as a header on the whole connection, says which of their agents is working.
+ * An id that is not theirs fails the call. Falling back to the person would sign
+ * the agent's work with their name, which is what agents exist to stop.
  */
 
 export const runtime = 'nodejs';
@@ -41,7 +48,11 @@ const INSTRUCTIONS =
   'for the signed-in user. Call list_boards first to get ids, then get_board or search_tickets. ' +
   'Ticket ids are opaque: never invent one, though a ref like ENG-12 is accepted anywhere ' +
   'a ticketId is. Every call acts as the person who issued the token and is limited to ' +
-  'their organizations.';
+  'their organizations. If you were given an agent id, pass it as "agent" on every call, ' +
+  'so the work is signed by that agent and not by the person.';
+
+/** The whole-connection form of the `agent` argument. The argument wins. */
+const AGENT_HEADER = 'x-flone-agent';
 
 type JsonRpcId = string | number | null;
 
@@ -127,13 +138,28 @@ export async function POST(request: Request): Promise<Response> {
       const tool = typeof name === 'string' ? TOOLS_BY_NAME.get(name) : undefined;
       if (!tool) return rpcError(id, -32602, `Unknown tool: ${String(name)}`);
 
-      const toolArgs = ((args as { arguments?: unknown }).arguments ?? {}) as Record<
-        string,
-        unknown
-      >;
+      const { agent: agentArg, ...toolArgs } = ((args as { arguments?: unknown }).arguments ??
+        {}) as Record<string, unknown>;
+
+      if (agentArg !== undefined && agentArg !== null && typeof agentArg !== 'string') {
+        return toolFailure(id, '"agent" must be a string.');
+      }
+      const agentId = (agentArg || request.headers.get(AGENT_HEADER) || '').trim().toLowerCase();
 
       try {
-        const output = await tool.run(toolArgs);
+        const agent = agentId ? await sessionForAgent(session, agentId) : null;
+        if (agentId && !agent) {
+          return toolFailure(
+            id,
+            `You have no agent "${agentId.slice(0, 60)}". Agent ids are listed in the organization's settings, under Agents. Nothing was changed.`,
+          );
+        }
+
+        const run = () => tool.run(toolArgs);
+        const output = await (agent && !tool.personal ? runAs(agent.session, run) : run());
+        if (agent && !tool.annotations?.readOnlyHint) {
+          await recordActivity(agent, tool.name, toolArgs, output);
+        }
         return rpcResult(id, {
           content: [{ type: 'text', text: JSON.stringify(output, null, 2) }],
         });

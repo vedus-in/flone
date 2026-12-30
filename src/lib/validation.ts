@@ -170,11 +170,24 @@ export const safeMultiline = (min: number, max: number) =>
 export const cuid = z.string().cuid();
 
 /**
+ * `User.email` is required and unique, so an agent has to have one. `.invalid` is
+ * reserved and never resolves. Refused by `emailSchema`, so an agent's address
+ * can be neither signed in to, reset, registered nor invited anywhere.
+ */
+export const AGENT_EMAIL_SUFFIX = '@agents.invalid';
+
+/**
  * `.max()` sits BEFORE the transforms so a 10 MB string is rejected before any
  * work is done on it. Used identically by register and login so casing can never
  * fork an account. Do not strip dots or `+tags`, and do not NFKC an address.
  */
-export const emailSchema = z.string().max(254).trim().toLowerCase().pipe(z.string().email());
+export const emailSchema = z
+  .string()
+  .max(254)
+  .trim()
+  .toLowerCase()
+  .pipe(z.string().email())
+  .refine((email) => !email.endsWith(AGENT_EMAIL_SUFFIX), 'That address cannot be used.');
 
 /** Never `.trim()` a password. NFKC happens inside hashPassword/verifyPassword only. */
 export const passwordSchema = z.string().min(12).max(200);

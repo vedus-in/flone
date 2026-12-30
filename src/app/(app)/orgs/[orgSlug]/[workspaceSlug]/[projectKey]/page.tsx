@@ -83,7 +83,7 @@ export default async function ProjectPage({ params }: { params: Promise<Params> 
     prisma.membership.findMany({
       where: { organizationId: ctx.org.id },
       orderBy: [{ role: 'asc' }, { user: { name: 'asc' } }, { id: 'asc' }],
-      select: { id: true, role: true, user: { select: { id: true, name: true } } },
+      select: { id: true, role: true, user: { select: { id: true, name: true, agentId: true } } },
     }),
   ]);
 
@@ -221,7 +221,7 @@ export default async function ProjectPage({ params }: { params: Promise<Params> 
                     {membership.user.name}
                   </span>
                   <span className="shrink-0 text-xs text-tertiary">
-                    {ROLE_LABEL[membership.role]}
+                    {membership.user.agentId ? 'Agent' : ROLE_LABEL[membership.role]}
                   </span>
                 </li>
               ))}

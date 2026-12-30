@@ -66,8 +66,8 @@ export async function loadWorkspace(ctx: {
     }),
     // WHO MAY BE HANDED WORK HERE. On an open project that is everyone in the
     // organization, exactly as it always was. On a private one it is the people
-    // named on the project, plus the org owner -- the same three branches
-    // `visibleProject` ORs together, asked from the membership side.
+    // named on the project, plus the org owner, plus the agents of either -- the
+    // same branches `visibleProject` ORs together, asked from the membership side.
     //
     // The OPEN branch is written as a condition on the PROJECT rather than a
     // flag read in JS, so this stays one query and cannot disagree with the
@@ -79,6 +79,16 @@ export async function loadWorkspace(ctx: {
           { organization: { projects: { some: { id: projectId, access: ProjectAccess.OPEN } } } },
           { user: { projectMemberships: { some: { projectId } } } },
           { role: Role.OWNER },
+          {
+            user: {
+              agentOwner: {
+                OR: [
+                  { projectMemberships: { some: { projectId } } },
+                  { memberships: { some: { organizationId: ctx.org.id, role: Role.OWNER } } },
+                ],
+              },
+            },
+          },
         ],
       },
       orderBy: [{ user: { name: 'asc' } }, { userId: 'asc' }],

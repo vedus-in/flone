@@ -9,6 +9,7 @@ import { revokeInvite } from '@/lib/email-token';
 import { notifyAddedToOrg, sendInviteMail } from '@/lib/mailer';
 import {
   AuthzError,
+  orgAgentsPath,
   orgPath,
   orgSettingsPath,
   requireMembershipInOrg,
@@ -44,10 +45,14 @@ const MEMBER_ADDED = 'Member added.';
 const LAST_OWNER = 'An organization must have at least one owner.';
 const SELF_ROLE = 'You cannot change your own role.';
 const SELF_REMOVE = 'You cannot remove yourself.';
+const AGENT_OWNER = 'An agent cannot be an owner.';
+const AGENT_OUTRANKS = 'An agent cannot have a higher role than the person it belongs to.';
 const CONFIRM_MISMATCH = 'The name you typed does not match.';
 
 /** Thrown inside a transaction so the guard and the write are one unit. */
 class LastOwnerError extends Error {}
+/** Same, for an agent about to outrank its owner. */
+class AgentOutranksError extends Error {}
 
 function fieldMessages(error: z.ZodError): Record<string, string> {
   const out: Record<string, string> = {};
@@ -266,6 +271,7 @@ export async function changeMemberRole(
     // Nobody changes their own role -- that is how an OWNER accidentally locks
     // themselves out of their own organization.
     if (target.userId === ctx.user.id) return fail(SELF_ROLE);
+    if (target.user.agentOwnerId && nextRole === Role.OWNER) return fail(AGENT_OWNER);
 
     // Only an OWNER may act on an OWNER row, or grant/revoke OWNER.
     if (target.role === Role.OWNER && ctx.role !== Role.OWNER) {
@@ -306,17 +312,35 @@ export async function changeMemberRole(
           });
           if (owners <= 1) throw new LastOwnerError();
         }
+        // An agent never outranks its owner, or a demoted admin would keep the
+        // role by working through one. Held from both ends: here for the agent,
+        // below for the person.
+        if (target.user.agentOwnerId && nextRole === Role.ADMIN) {
+          const owner = await tx.membership.findFirst({
+            where: { organizationId: ctx.org.id, userId: target.user.agentOwnerId },
+            select: { role: true },
+          });
+          if (!owner || owner.role === Role.MEMBER) throw new AgentOutranksError();
+        }
         await tx.membership.updateMany({
           where: { id: target.id, organizationId: ctx.org.id },
           data: { role: nextRole },
         });
+        if (nextRole === Role.MEMBER) {
+          await tx.membership.updateMany({
+            where: { organizationId: ctx.org.id, user: { agentOwnerId: target.userId } },
+            data: { role: Role.MEMBER },
+          });
+        }
       });
     } catch (e) {
       if (e instanceof LastOwnerError) return fail(LAST_OWNER);
+      if (e instanceof AgentOutranksError) return fail(AGENT_OUTRANKS);
       throw e;
     }
 
     revalidatePath(orgSettingsPath(ctx.org));
+    revalidatePath(orgAgentsPath(ctx.org));
     return ok('Role updated.');
   });
 }
@@ -381,7 +405,11 @@ export async function removeMember(
           if (owners <= 1) throw new LastOwnerError();
         }
         await tx.membership.deleteMany({
-          where: { id: target.id, organizationId: ctx.org.id },
+          where: {
+            organizationId: ctx.org.id,
+            // Their agents go with them: each one works with its owner's access.
+            OR: [{ id: target.id }, { user: { agentOwnerId: target.userId } }],
+          },
         });
 
         // And every private-project grant they held here, in the same
@@ -401,7 +429,7 @@ export async function removeMember(
 
     revalidatePath(orgSettingsPath(ctx.org));
     revalidatePath('/', 'layout');
-    return ok('Member removed.');
+    return ok(target.user.agentOwnerId ? 'Agent removed.' : 'Member removed.');
   });
 }
 
@@ -475,11 +503,21 @@ export async function deleteOrganization(
 
     // The tenant tree cascades: memberships, projects, boards, columns, tickets
     // and comments all go with it.
-    await prisma.organization.deleteMany({
-      where: {
-        id: ctx.org.id,
-        memberships: { some: { userId: ctx.user.id, role: Role.OWNER } },
-      },
+    // Its agents go too. They are user rows, which nothing cascades to, and an
+    // agent exists in one organization only.
+    await prisma.$transaction(async (tx) => {
+      const agents = await tx.user.findMany({
+        where: { agentId: { not: null }, memberships: { some: { organizationId: ctx.org.id } } },
+        select: { id: true },
+      });
+      const { count } = await tx.organization.deleteMany({
+        where: {
+          id: ctx.org.id,
+          memberships: { some: { userId: ctx.user.id, role: Role.OWNER } },
+        },
+      });
+      if (count === 0) return;
+      await tx.user.deleteMany({ where: { id: { in: agents.map((agent) => agent.id) } } });
     });
 
     revalidatePath('/', 'layout');

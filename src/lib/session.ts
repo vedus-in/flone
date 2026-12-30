@@ -1,4 +1,5 @@
 import 'server-only';
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { createHash, randomBytes } from 'node:crypto';
 import { cache } from 'react';
 import { cookies, headers } from 'next/headers';
@@ -28,7 +29,8 @@ export const REFRESH_AFTER_MS = 24 * 60 * 60 * 1000; // refresh once >1 day has 
 export type SessionRecord = {
   sessionId: string;
   expiresAt: Date;
-  user: { id: string; email: string; name: string };
+  /** `agentOwnerId` is null for a person, and always is outside `runAs`. */
+  user: { id: string; email: string; name: string; agentOwnerId: string | null };
 };
 
 /* -------------------------------------------------------------------------- */
@@ -124,7 +126,7 @@ async function loadSession(): Promise<SessionRecord | null> {
     if (updated && updated.count > 0) expiresAt = extended;
   }
 
-  return { sessionId: row.id, expiresAt, user: row.user };
+  return { sessionId: row.id, expiresAt, user: { ...row.user, agentOwnerId: null } };
 }
 
 /**
@@ -136,7 +138,26 @@ async function loadSession(): Promise<SessionRecord | null> {
  * extended here, the browser cookie is re-issued by `touchSessionCookie()` on the
  * Server Action path (SPEC §7.17).
  */
-export const readSession: () => Promise<SessionRecord | null> = cache(loadSession);
+const readPresentedSession: () => Promise<SessionRecord | null> = cache(loadSession);
+
+/** Who the current call acts as, when that is not who presented the token. */
+const acting = new AsyncLocalStorage<SessionRecord>();
+
+export async function readSession(): Promise<SessionRecord | null> {
+  return acting.getStore() ?? readPresentedSession();
+}
+
+/**
+ * Runs `fn` as somebody other than the token's owner: one of their agents.
+ *
+ * Every `require*` helper and Server Action below asks `readSession()` who is
+ * calling, so swapping the answer here is the whole feature. Nothing downstream
+ * knows agents exist. `session` must come from `sessionForAgent`, which proves
+ * the presented token belongs to the agent's owner.
+ */
+export function runAs<T>(session: SessionRecord, fn: () => Promise<T>): Promise<T> {
+  return acting.run(session, fn);
+}
 
 /* -------------------------------------------------------------------------- */
 /* Write                                                                       */

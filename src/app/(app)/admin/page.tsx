@@ -51,11 +51,12 @@ export default async function AdminPage() {
 
   const [settings, userCount, adminCount, rows] = await Promise.all([
     getAppSettings(),
-    prisma.user.count(),
+    prisma.user.count({ where: { agentId: null } }),
     prisma.user.count({ where: { isAdmin: true } }),
     // Only the columns the table renders. `passwordHash` is never selected
     // anywhere in this slice, and sessions are not touched at all.
     prisma.user.findMany({
+      where: { agentId: null },
       select: { id: true, name: true, email: true, isAdmin: true, createdAt: true },
       orderBy: [{ isAdmin: 'desc' }, { createdAt: 'asc' }, { id: 'asc' }],
       take: MAX_LISTED_USERS,
