@@ -147,6 +147,7 @@ export async function loadOrgIssues(ctx: OrgScope, view: IssueView): Promise<Org
   }
 
   const childProgress = await loadChildProgress(
+    ctx,
     found.filter((row) => row._count.children > 0).map((row) => row.id),
   );
   const startOfToday = utcToday();
@@ -218,7 +219,9 @@ export async function loadOrgIssueOptions(ctx: OrgScope): Promise<OrgIssueOption
       },
     }),
     prisma.membership.findMany({
-      where: { organizationId: ctx.org.id },
+      where: {
+        organization: { id: ctx.org.id, memberships: { some: { userId: ctx.user.id } } },
+      },
       orderBy: [{ user: { name: 'asc' } }, { userId: 'asc' }],
       select: { user: { select: { id: true, name: true } } },
     }),

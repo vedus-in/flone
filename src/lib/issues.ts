@@ -300,6 +300,7 @@ export async function loadIssues(
   const visible = truncated ? rows.slice(0, take) : rows;
 
   const childProgress = await loadChildProgress(
+    ctx,
     visible.filter((row) => row._count.children > 0).map((row) => row.id),
   );
   const startOfToday = utcToday();
@@ -328,17 +329,21 @@ export async function loadIssues(
  *
  * Two grouped counts rather than fetching every child of every row: a list of
  * 500 epics would otherwise pull thousands of children in just to render
- * "13/19". `parentIds` must come from rows the caller was authorized to read; a
- * sub-issue always shares its parent's project.
+ * "13/19". Scoped to what the viewer can see in this organization on its own
+ * terms, rather than on the strength of where `parentIds` came from.
  */
 export async function loadChildProgress(
+  ctx: { user: { id: string }; org: { id: string } },
   parentIds: string[],
 ): Promise<Map<string, { done: number; total: number }>> {
   const out = new Map<string, { done: number; total: number }>();
   if (parentIds.length === 0) return out;
 
   const doneTypes = Object.values(WorkflowStateType).filter(isDone);
-  const children: Prisma.TicketWhereInput = { parentId: { in: parentIds } };
+  const children: Prisma.TicketWhereInput = {
+    parentId: { in: parentIds },
+    project: visibleProject(ctx.user.id, { organizationId: ctx.org.id }),
+  };
 
   const [totals, dones] = await Promise.all([
     prisma.ticket.groupBy({ by: ['parentId'], where: children, _count: { _all: true } }),
