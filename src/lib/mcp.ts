@@ -1848,7 +1848,10 @@ export const TOOLS: Tool[] = [
     annotations: { idempotentHint: true },
     run: async (args) => {
       const ctx = await requireTicketArg(args);
-      const boardId = await resolveBoard(ctx.ticket.projectId, requiredString(args, 'board'));
+      // Not `requiredString`: an empty string is how you ask for no board.
+      const board = optionalString(args, 'board');
+      if (board === undefined) throw new ToolError('"board" is required.');
+      const boardId = await resolveBoard(ctx.ticket.projectId, board);
       must(await setIssueBoard({ ticketId: ctx.ticket.id, boardId }));
 
       // Re-read through the authorized walk so the caller sees the new board.
