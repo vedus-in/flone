@@ -115,16 +115,14 @@ export async function recordActivity(
   const userId = agent.session.user.agentOwnerId;
   if (!userId) return;
   try {
-    // Gone when deleting it is what the agent did.
-    const project = projectId
-      ? await prisma.project.findUnique({ where: { id: projectId }, select: { id: true } })
-      : null;
     await prisma.notification.create({
       data: {
         userId,
         actorId: agent.session.user.id,
         organizationId: agent.organizationId,
-        projectId: project?.id,
+        // Only the row about deleting a project outlives it. Any other written too
+        // late is refused by the foreign key, as nobody's access could be checked.
+        projectId: tool === 'delete_project' ? null : projectId,
         ...describeActivity(tool, args, output),
       },
       select: { id: true },

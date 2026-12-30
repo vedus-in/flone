@@ -190,6 +190,18 @@ async function databaseChecks(): Promise<boolean> {
       const admin = { organizationId: org.id, name: 'Admin', role: 'ADMIN' } as const;
       await assert.rejects(insertAgent({ ...admin, ownerId: ada.id }), { kind: 'FORBIDDEN' });
       await insertAgent({ ...admin, ownerId: boss.id });
+
+      // Demoted while one is being created: it waits, then finds the new role.
+      const setRole = (role: 'OWNER' | 'MEMBER') => ({ where: { userId: boss.id }, data: { role } });
+      const { late } = await prisma.$transaction(async (tx) => {
+        await tx.$executeRaw`SELECT id FROM "Organization" WHERE id = ${org.id} FOR UPDATE`;
+        const late = insertAgent({ ...admin, ownerId: boss.id }).catch((error: unknown) => error);
+        await new Promise((resolve) => setTimeout(resolve, 300));
+        await tx.membership.updateMany(setRole('MEMBER'));
+        return { late };
+      });
+      assert.equal(((await late) as { kind?: string }).kind, 'FORBIDDEN');
+      await prisma.membership.updateMany(setRole('OWNER'));
     });
 
     await check('an agent sees a private project exactly when its owner does', async () => {
@@ -245,6 +257,22 @@ async function databaseChecks(): Promise<boolean> {
       await markRead(boss.id);
       assert.equal(await countUnread(boss.id), 0);
 
+      // Three in the same millisecond, and the reader was shown the middle one.
+      const createdAt = new Date();
+      const tied = await prisma.notification.findMany({
+        where: { userId: boss.id, ticketId: busy.id },
+        orderBy: { id: 'asc' },
+        take: 3,
+      });
+      await prisma.notification.updateMany({
+        where: { id: { in: tied.map((row) => row.id) } },
+        data: { createdAt, readAt: null },
+      });
+      assert.equal((await loadInbox(boss.id))[0].id, tied[2].id);
+      assert.equal((await loadInbox(boss.id)).length, 2);
+      await markRead(boss.id, tied[1].id);
+      assert.equal(await countUnread(boss.id), 1);
+
       await prisma.notification.updateMany({
         where: { userId: boss.id },
         data: { readAt: null, createdAt: new Date(Date.now() - 91 * 86_400_000) },
@@ -253,6 +281,29 @@ async function databaseChecks(): Promise<boolean> {
       assert.deepEqual(await loadInbox(boss.id), []);
       await pruneInbox();
       assert.equal(await prisma.notification.count({ where: { userId: boss.id } }), 0);
+    });
+
+    await check('only the row about deleting a project outlives it', async () => {
+      const gone = await prisma.project.create({
+        data: { name: 'Gone', key: 'GONE', organizationId: org.id, workspaceId: org.workspaces[0].id },
+      });
+      const before = await prisma.notification.count({ where: { userId: boss.id } });
+      await recordActivity(bossAgent, 'create_document', { title: 'Plan' }, {}, gone.id);
+      await prisma.project.delete({ where: { id: gone.id } });
+
+      const logged: unknown[] = [];
+      const { error } = console;
+      console.error = (line: unknown) => logged.push(line);
+      try {
+        await recordActivity(bossAgent, 'create_document', { title: 'Plan' }, {}, gone.id);
+      } finally {
+        console.error = error;
+      }
+      assert.deepEqual(logged, ['[agents] activity_not_recorded tool=create_document']);
+      assert.equal(await prisma.notification.count({ where: { userId: boss.id } }), before);
+
+      await recordActivity(bossAgent, 'delete_project', { projectKey: 'GONE' }, {}, gone.id);
+      assert.equal((await loadInbox(boss.id))[0].text, 'deleted the project “GONE”');
     });
 
     await check('an agent stops working once it, or its owner, is removed', async () => {

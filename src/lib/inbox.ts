@@ -68,8 +68,15 @@ export async function markRead(userId: string, id?: string): Promise<void> {
       select: { ticketId: true, createdAt: true },
     });
     if (!row) return;
+    // The order of `NEWEST`: ids grow, so they settle two in the same millisecond.
     shown = row.ticketId
-      ? { ticketId: row.ticketId, createdAt: { lte: row.createdAt } }
+      ? {
+          ticketId: row.ticketId,
+          OR: [
+            { createdAt: { lt: row.createdAt } },
+            { createdAt: row.createdAt, id: { lte: id } },
+          ],
+        }
       : { id };
   }
   await prisma.notification.updateMany({
@@ -87,14 +94,15 @@ export async function pruneInbox(): Promise<void> {
 async function latestIds(userId: string): Promise<string[]> {
   const where = readable(userId);
   const select = { id: true, createdAt: true } as const;
-  // Grouped before it is limited, so a busy issue cannot push the others out.
-  const [onIssues, others] = await Promise.all([
-    prisma.notification.findMany({
+  // Grouped before it is limited, so a busy issue cannot push the others out, and
+  // with `groupBy` because Prisma does `distinct` in memory, on every row there is.
+  const [issues, others] = await Promise.all([
+    prisma.notification.groupBy({
+      by: ['ticketId'],
       where: { AND: [where, { ticketId: { not: null } }] },
-      distinct: ['ticketId'],
-      orderBy: NEWEST,
+      _max: { createdAt: true },
+      orderBy: { _max: { createdAt: 'desc' } },
       take: ITEMS,
-      select,
     }),
     prisma.notification.findMany({
       where: { AND: [where, { ticketId: null }] },
@@ -103,6 +111,18 @@ async function latestIds(userId: string): Promise<string[]> {
       select,
     }),
   ]);
+  const onIssues = await prisma.notification.findMany({
+    where: {
+      userId,
+      OR: issues.flatMap(({ ticketId, _max: { createdAt } }) =>
+        createdAt ? [{ ticketId, createdAt }] : [],
+      ),
+    },
+    // Only for two in the same millisecond.
+    distinct: ['ticketId'],
+    orderBy: NEWEST,
+    select,
+  });
   return [...onIssues, ...others]
     .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
     .slice(0, ITEMS)
