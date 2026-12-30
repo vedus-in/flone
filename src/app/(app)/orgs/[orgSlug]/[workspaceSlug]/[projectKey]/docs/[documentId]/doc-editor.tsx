@@ -31,6 +31,7 @@ import { AttachImageButton, useImageAttach } from '@/components/image-attach';
 import { SettingsSelect } from '@/components/settings-ui';
 import { Button, Field, FormError, Input, Prose, Separator, SubmitButton, Textarea } from '@/components/ui';
 import { useCopy } from '@/lib/use-copy';
+import { useTaskTicks } from '@/lib/use-task-ticks';
 import { cx } from '@/lib/utils/cx';
 
 import { ActionForm } from '../../../../../../action-form';
@@ -39,6 +40,7 @@ import {
   deleteDocument,
   moveDocument,
   setDocumentShared,
+  setDocumentTask,
   updateDocument,
 } from '../actions';
 
@@ -190,6 +192,8 @@ export function InlineDocBody({
     if (editing) focusEnd(ref.current);
   }, [editing]);
 
+  const ticks = useTaskTicks(value, setValue, (tick) => setDocumentTask({ documentId, ...tick }));
+
   function save() {
     if (pending) return;
     startTransition(async () => {
@@ -211,35 +215,42 @@ export function InlineDocBody({
 
   if (!editing) {
     return (
-      // Not a `<button>`: the rendered Markdown may contain links, and an `<a>`
-      // inside a button is invalid nesting the browser resolves by making the
-      // link dead. A focusable div keeps links clickable and Enter/Space edits.
-      <div
-        role="button"
-        tabIndex={0}
-        aria-label="Edit document body"
-        onClick={(event) => {
-          // A click on a link follows it; a click that ends a text selection
-          // (copying a command out of the page) is not an edit request.
-          if ((event.target as HTMLElement).closest('a')) return;
-          if (!window.getSelection()?.isCollapsed) return;
-          setEditing(true);
-        }}
-        onKeyDown={(event) => {
-          if ((event.key === 'Enter' || event.key === ' ') && event.target === event.currentTarget) {
-            event.preventDefault();
+      <div className="flex flex-col gap-2">
+        {/* Not a `<button>`: the rendered Markdown may contain links, and an `<a>`
+            inside a button is invalid nesting the browser resolves by making the
+            link dead. A focusable div keeps links clickable and Enter/Space edits. */}
+        <div
+          role="button"
+          tabIndex={0}
+          aria-label="Edit document body"
+          onClick={(event) => {
+            // A click on a link follows it and one on a checkbox ticks it; a click
+            // that ends a text selection (copying a command out of the page) is not
+            // an edit request.
+            if ((event.target as HTMLElement).closest('a, label')) return;
+            if (!window.getSelection()?.isCollapsed) return;
             setEditing(true);
-          }
-        }}
-        className="w-full cursor-text rounded-md text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
-      >
-        {value ? (
-          <Prose className="markdown-doc text-[0.9375rem] leading-7">{value}</Prose>
-        ) : (
-          <span className="text-sm text-tertiary">
-            This page is empty. Click to start writing.
-          </span>
-        )}
+          }}
+          onChange={ticks.onChange}
+          onKeyDown={(event) => {
+            if ((event.key === 'Enter' || event.key === ' ') && event.target === event.currentTarget) {
+              event.preventDefault();
+              setEditing(true);
+            }
+          }}
+          className="w-full cursor-text rounded-md text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
+        >
+          {value ? (
+            <Prose tickable className="markdown-doc text-[0.9375rem] leading-7">
+              {ticks.shown}
+            </Prose>
+          ) : (
+            <span className="text-sm text-tertiary">
+              This page is empty. Click to start writing.
+            </span>
+          )}
+        </div>
+        <FormError>{ticks.error}</FormError>
       </div>
     );
   }

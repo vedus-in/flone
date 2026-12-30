@@ -706,6 +706,11 @@ and `body`.
 >
 > `scripts/check-markdown.ts` (`bun run check:markdown`) asserts all four properties. Adding
 > `rehype-raw` fails it, and nothing else in the repo would notice.
+>
+> **AMENDED 2026-12-30.** Task checkboxes in an issue description or a document tick with a
+> click. `rehypeTasks` (`src/lib/tasks.ts`) only enables the checkbox the parser already made; the
+> click sends that one line to `setIssueTask` or `setDocumentTask`, which edits the body as
+> stored rather than replacing it. Comments and published documents stay read-only.
 
 ### 4.10 Shared validation primitives (`src/lib/validation.ts`)
 

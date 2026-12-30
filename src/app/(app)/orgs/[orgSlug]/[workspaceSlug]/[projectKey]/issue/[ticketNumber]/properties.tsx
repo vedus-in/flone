@@ -49,6 +49,7 @@ import { Button, FormError, Prose, Textarea } from '@/components/ui';
 import { useHotkey } from '@/lib/hotkey';
 import { PRIORITY_LABEL, colorClass } from '@/lib/model';
 import type { ActionResult } from '@/lib/result';
+import { useTaskTicks } from '@/lib/use-task-ticks';
 import { cx } from '@/lib/utils/cx';
 
 import {
@@ -58,6 +59,7 @@ import {
   setIssueLabels,
   setIssuePriority,
   setIssueState,
+  setIssueTask,
   updateIssue,
 } from '../../issue-actions';
 
@@ -204,6 +206,8 @@ export function InlineDescription({ ticketId, title, description }: InlineEditor
     if (editing) focusEnd(ref.current);
   }, [editing]);
 
+  const ticks = useTaskTicks(value, setValue, (tick) => setIssueTask({ ticketId, ...tick }));
+
   function save() {
     if (pending) return;
     startTransition(async () => {
@@ -225,33 +229,40 @@ export function InlineDescription({ ticketId, title, description }: InlineEditor
 
   if (!editing) {
     return (
-      // Not a `<button>`: the rendered Markdown may contain links, and an `<a>`
-      // inside a button is invalid nesting the browser resolves by making the
-      // link dead. A focusable div keeps links clickable and Enter/Space edits.
-      <div
-        role="button"
-        tabIndex={0}
-        aria-label="Edit description"
-        onClick={(event) => {
-          // A click on a link follows it; a click that ends a text selection
-          // (copying a path out of the description) is not an edit request.
-          if ((event.target as HTMLElement).closest('a')) return;
-          if (!window.getSelection()?.isCollapsed) return;
-          setEditing(true);
-        }}
-        onKeyDown={(event) => {
-          if ((event.key === 'Enter' || event.key === ' ') && event.target === event.currentTarget) {
-            event.preventDefault();
+      <div className="flex flex-col gap-2">
+        {/* Not a `<button>`: the rendered Markdown may contain links, and an `<a>`
+            inside a button is invalid nesting the browser resolves by making the
+            link dead. A focusable div keeps links clickable and Enter/Space edits. */}
+        <div
+          role="button"
+          tabIndex={0}
+          aria-label="Edit description"
+          onClick={(event) => {
+            // A click on a link follows it and one on a checkbox ticks it; a click
+            // that ends a text selection (copying a path out of the description) is not
+            // an edit request.
+            if ((event.target as HTMLElement).closest('a, label')) return;
+            if (!window.getSelection()?.isCollapsed) return;
             setEditing(true);
-          }
-        }}
-        className="w-full cursor-text rounded-md text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
-      >
-        {value ? (
-          <Prose className="text-md leading-6 text-secondary">{value}</Prose>
-        ) : (
-          <span className="text-md text-quaternary">Add description...</span>
-        )}
+          }}
+          onChange={ticks.onChange}
+          onKeyDown={(event) => {
+            if ((event.key === 'Enter' || event.key === ' ') && event.target === event.currentTarget) {
+              event.preventDefault();
+              setEditing(true);
+            }
+          }}
+          className="w-full cursor-text rounded-md text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
+        >
+          {value ? (
+            <Prose tickable className="text-md leading-6 text-secondary">
+              {ticks.shown}
+            </Prose>
+          ) : (
+            <span className="text-md text-quaternary">Add description...</span>
+          )}
+        </div>
+        <FormError>{ticks.error}</FormError>
       </div>
     );
   }

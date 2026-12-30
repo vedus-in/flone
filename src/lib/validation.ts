@@ -325,6 +325,12 @@ export const documentTitleSchema = safeText(1, 200);
  * the NUL byte Postgres cannot store.
  */
 export const documentBodySchema = safeMultiline(0, 100000);
+/** One checkbox (`TaskTick`). `text` only finds the line; it is never stored. */
+export const taskTickSchema = z.object({
+  line: z.number().int().positive(),
+  text: z.string().max(100000),
+  done: z.boolean(),
+});
 export const stateNameSchema = safeText(1, 40);
 export const labelNameSchema = safeText(1, 40);
 export const cycleNameSchema = safeText(0, 60);

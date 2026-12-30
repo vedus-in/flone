@@ -14,6 +14,7 @@ import remarkGfm from 'remark-gfm';
 import { Label } from '@/components/base/input/label';
 import { IconChevronRight } from '@/components/icons';
 import { remarkMentions } from '@/lib/mentions';
+import { rehypeTasks } from '@/lib/tasks';
 import { cx } from '@/lib/utils/cx';
 
 /**
@@ -324,22 +325,29 @@ export function FormError({
  * members. Passing it highlights them; leaving it out renders the text exactly
  * as before. It is presentation only: `notifyNewComment` re-derives the same
  * set server-side from the same tokenizer.
+ *
+ * `tickable` lets task checkboxes be clicked. It needs `useTaskTicks` around it
+ * to save them; without it they stay disabled.
  */
 export function Prose({
   children,
   className,
   mentions,
+  tickable = false,
 }: {
   children: string;
   className?: string;
   mentions?: readonly string[];
+  tickable?: boolean;
 }) {
   const plugins: ComponentProps<typeof Markdown>['remarkPlugins'] = [remarkGfm, remarkBreaks];
   if (mentions?.length) plugins.push(remarkMentions(mentions));
 
   return (
     <div className={cx('markdown text-sm leading-relaxed', className)}>
-      <Markdown remarkPlugins={plugins}>{children}</Markdown>
+      <Markdown remarkPlugins={plugins} rehypePlugins={tickable ? [rehypeTasks(children)] : []}>
+        {children}
+      </Markdown>
     </div>
   );
 }

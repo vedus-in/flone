@@ -52,12 +52,14 @@ import { appUrl } from '@/lib/email';
 import { notifyIssueAssigned, type IssueContext } from '@/lib/mailer';
 import { stampsFor } from '@/lib/model';
 import { fail, ok, type ActionResult } from '@/lib/result';
+import { TASK_STALE, setTask, type TaskTick } from '@/lib/tasks';
 import { insertTicket, nextPosition } from '@/lib/ticket-insert';
 import { INVALID_INPUT, field, fieldErrorsOf, fieldList } from '@/lib/action-input';
 import {
   TICKET_ORDER,
   cuid,
   isoDateSchema,
+  taskTickSchema,
   ticketDescriptionSchema,
   ticketTitleSchema,
 } from '@/lib/validation';
@@ -261,6 +263,40 @@ export async function updateIssue(
 
     revalidateIssue(ctx);
     return ok('Issue updated.');
+  });
+}
+
+/* -------------------------------------------------------------------------- */
+/* setIssueTask                                                                */
+/* -------------------------------------------------------------------------- */
+
+const setTaskSchema = taskTickSchema.extend({ ticketId: cuid });
+
+/** Tick or untick one checkbox in the description, leaving the rest as stored. */
+export async function setIssueTask(input: TaskTick & { ticketId: string }): Promise<ActionResult> {
+  return runAction(async () => {
+    await requireUser();
+    const parsed = setTaskSchema.safeParse(input);
+    if (!parsed.success) return fail(INVALID_INPUT, fieldErrorsOf(parsed.error));
+
+    // Any role may edit an issue, so any role may tick its boxes.
+    const ctx = await requireTicket(parsed.data.ticketId);
+    const description = setTask(ctx.ticket.description ?? '', parsed.data);
+
+    // Matched on the text just read: an edit that lands in between makes this
+    // write nothing, rather than writing over it.
+    const written =
+      description !== null &&
+      (
+        await prisma.ticket.updateMany({
+          where: { id: ctx.ticket.id, description: ctx.ticket.description },
+          data: { description },
+        })
+      ).count === 1;
+
+    // On a refusal too, so the page shows the list as it is now.
+    revalidateIssue(ctx);
+    return written ? ok() : fail(TASK_STALE);
   });
 }
 
