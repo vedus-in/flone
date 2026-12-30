@@ -28,9 +28,9 @@ import {
   formatOffset,
   formatWhen,
   nextOccurrence,
-} from '@/lib/reminder-math';
+} from '@/lib/schedule-math';
 import { ActionForm } from '../../../../../action-form';
-import { RunAtField } from '../../../reminders/run-at-field';
+import { RunAtField } from './run-at-field';
 import {
   createRecurringTicket,
   deleteRecurringTicket,
@@ -47,7 +47,7 @@ export const metadata: Metadata = {
  *
  * Design: docs/superpowers/specs/2026-08-16-recurring-tickets-design.md, §8.
  *
- * PROJECT-scoped, not organization-scoped like Reminders, because everything on
+ * PROJECT-scoped, not organization-scoped, because everything on
  * the form belongs to the project: its labels, and the first Todo-type state a
  * spawned ticket lands in. Every member sees every template here, the same rule
  * as the issues list; only Delete is conditional, and the action re-checks it.
@@ -160,8 +160,7 @@ function PrioritySelect({ idPrefix, value }: { idPrefix: string; value: Priority
 }
 
 /**
- * Checkboxes rather than a `<select multiple>`, the reminders page's reasoning:
- * the native multi-select needs ctrl-click to pick a second entry, which is
+ * Checkboxes rather than a `<select multiple>`: the native multi-select needs ctrl-click to pick a second entry, which is
  * exactly the interaction nobody discovers.
  */
 function LabelPicker({

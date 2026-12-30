@@ -30,7 +30,6 @@ const GO: Record<string, Shortcut> = {
   h: ['Home', 'Go to project home'],
   w: ['Spaces', 'Go to workspaces'],
   t: ['Today', 'Go to daily challenges'],
-  r: ['Remind', 'Go to reminders'],
   s: ['Settings', 'Go to settings'],
 };
 

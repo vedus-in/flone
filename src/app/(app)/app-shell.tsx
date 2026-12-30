@@ -32,7 +32,6 @@ import { Button as AriaButton } from 'react-aria-components';
 
 import { Dropdown } from '@/components/base/dropdown/dropdown';
 import {
-  IconBell,
   IconBoard,
   IconCaret,
   IconChevronDown,
@@ -100,8 +99,6 @@ export type ShellOrg = {
   newWorkspaceHref: string;
   /** The viewer's own Daily Challenges board. Org-scoped, not per-workspace. */
   challengesHref: string;
-  /** Scheduled email reminders. Org-scoped for the same reason. */
-  remindersHref: string;
   /** Flattened across workspaces, for the switcher's subtitle. */
   projectCount: number;
   workspaces: ShellWorkspace[];
@@ -549,18 +546,6 @@ export function AppShell({ orgs, userEmail, userName, isAdmin, children }: AppSh
                   icon={IconFlag}
                 >
                   Daily Challenges
-                </NavRow>
-              </li>
-              {/* Shared, unlike the row above: everyone in the organization
-                  sees every scheduled reminder. */}
-              <li>
-                <NavRow
-                  href={activeOrg.remindersHref}
-                  active={pathname === activeOrg.remindersHref}
-                  onNavigate={closeDrawer}
-                  icon={IconBell}
-                >
-                  Reminders
                 </NavRow>
               </li>
             </ul>

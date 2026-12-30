@@ -16,7 +16,6 @@ import {
   PasswordChangedEmail,
   PasswordResetEmail,
   RecurringTicketEmail,
-  ReminderEmail,
   VerifyEmail,
   accountExistsSubject,
   addedToOrgSubject,
@@ -28,7 +27,6 @@ import {
   passwordChangedSubject,
   passwordResetSubject,
   recurringTicketSubject,
-  reminderSubject,
   verifyEmailSubject,
 } from '@/emails/templates';
 
@@ -429,56 +427,14 @@ export async function notifyCommentEdited(input: {
 }
 
 /* -------------------------------------------------------------------------- */
-/* Reminders                                                                   */
-/* -------------------------------------------------------------------------- */
-
-/**
- * The one message that breaks the never-mail-the-actor rule at the top of this
- * file, and deliberately: a reminder you set for yourself is the entire point of
- * the feature. There is no actor at send time anyway -- a cron tick is.
- *
- * `await`ed rather than queued, because the caller is a scheduler with no
- * response to run `after()` behind. It still cannot throw: `renderAndSend`
- * swallows a template failure and `sendMail` swallows a provider failure, so one
- * bad reminder cannot stop the rest of the batch.
- *
- * The unverified-address rule DOES still hold, and the scheduler applies it: it
- * advances the schedule for an unconfirmed recipient without sending, so the row
- * does not stay permanently due.
- */
-export async function sendReminderMail(input: {
-  email: string;
-  title: string;
-  when: string;
-  scope: string;
-  repeat: string;
-  setBy: string | null;
-  url: string;
-}): Promise<void> {
-  await renderAndSend(
-    input.email,
-    reminderSubject(input.title),
-    ReminderEmail({
-      title: input.title,
-      when: input.when,
-      scope: input.scope,
-      repeat: input.repeat,
-      setBy: input.setBy,
-      url: input.url,
-    }),
-  );
-}
-
-/* -------------------------------------------------------------------------- */
 /* Recurring tickets                                                          */
 /* -------------------------------------------------------------------------- */
 
 /**
- * The recurring-ticket counterpart of `sendReminderMail`, bent past the
- * never-mail-the-actor rule the same way and for the same reason: a template
- * you set up and assigned to yourself arriving silently would defeat the
- * point, and at spawn time the actor is a cron tick, not a person to protect
- * from their own mail.
+ * The one message that breaks the never-mail-the-actor rule at the top of this
+ * file, and deliberately: a template you set up and assigned to yourself
+ * arriving silently would defeat the point, and at spawn time the actor is a
+ * cron tick, not a person to protect from their own mail.
  *
  * `IssueAssignedEmail` is deliberately NOT reused -- its copy says a person
  * did something ("Dana assigned you...") and here nobody did; do not
@@ -486,10 +442,12 @@ export async function sendReminderMail(input: {
  *
  * `await`ed via `renderAndSend`, not `queueMail`: the caller is
  * `runDueRecurringTickets`, a cron tick with no response for `after()` to run
- * behind -- exactly why `sendReminderMail` awaits instead of queueing.
+ * behind. It still cannot throw: `renderAndSend` swallows a template failure
+ * and `sendMail` swallows a provider failure, so one bad row cannot stop the
+ * rest of the batch.
  *
  * The unverified-address rule still holds but is enforced by the CALLER (the
- * scheduler), not here -- the same split `sendReminderMail` uses, so the tick
+ * scheduler), not here, so the tick
  * can advance the schedule for an unconfirmed recipient without sending,
  * rather than leaving the row permanently due.
  */

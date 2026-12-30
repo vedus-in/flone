@@ -1,91 +1,26 @@
 /**
- * Reminder scheduling arithmetic. Pure, and deliberately import-free.
+ * Recurring-issue scheduling arithmetic. Pure, and deliberately import-free.
  *
  * No `server-only`, no Prisma runtime import, no path aliases -- same contract
  * as `cycle-math.ts`, and for the same reason: `scripts/check-model.ts` imports
  * it straight from Node and actually exercises it. Everything that touches the
- * database lives in `src/lib/reminders.ts` instead.
+ * database lives in `src/lib/recurring.ts` instead.
  *
- * Every stored instant is UTC. A reminder's wall-clock time is reconstructed
- * from `tzOffsetMinutes`, captured from the recipient's browser when the
- * reminder was created, so a message composed by a cron tick on a server in
- * another country still says the time the person actually chose.
+ * Every stored instant is UTC. A template's wall-clock time is reconstructed
+ * from `tzOffsetMinutes`, captured from its creator's browser, so an issue
+ * filed by a cron tick on a server in another country still carries the day the
+ * person actually chose.
  *
- * ponytail: the offset is a snapshot, not a zone. A daily reminder created in
+ * ponytail: the offset is a snapshot, not a zone. A daily template created in
  * summer keeps summer's offset, so it shifts by an hour when the clocks change.
  * Store the IANA zone (`Intl.DateTimeFormat().resolvedOptions().timeZone`) and
  * recompute the local wall time per occurrence if that hour ever matters.
  */
 
-import type { ReminderChannel, ReminderRepeat, TicketRepeat } from '@prisma/client';
+import type { TicketRepeat } from '@prisma/client';
 
 const MINUTE_MS = 60_000;
 const DAY_MS = 86_400_000;
-
-/**
- * How far apart two sends are. `ONCE` is zero, which is what makes it the
- * terminal case in `nextRun` rather than a branch anyone has to remember.
- *
- * Typed as a total `Record`, so adding a value to the Prisma enum without a
- * cadence here is a type error rather than a reminder that silently stops.
- */
-const STEP_MS: Record<ReminderRepeat, number> = {
-  ONCE: 0,
-  DAILY: 86_400_000,
-  WEEKLY: 7 * 86_400_000,
-};
-
-export const REPEAT_LABEL: Record<ReminderRepeat, string> = {
-  ONCE: 'Once',
-  DAILY: 'Every day',
-  WEEKLY: 'Every week',
-};
-
-export const CHANNEL_LABEL: Record<ReminderChannel, string> = {
-  EMAIL: 'Email',
-  CALL: 'Phone call',
-  BOTH: 'Email and call',
-};
-
-/** Total `Record`s again, so a new enum value is a type error, not a silent skip. */
-export const CHANNEL_EMAILS: Record<ReminderChannel, boolean> = {
-  EMAIL: true,
-  CALL: false,
-  BOTH: true,
-};
-
-export const CHANNEL_CALLS: Record<ReminderChannel, boolean> = {
-  EMAIL: false,
-  CALL: true,
-  BOTH: true,
-};
-
-/* -------------------------------------------------------------------------- */
-/* Recurrence                                                                  */
-/* -------------------------------------------------------------------------- */
-
-/**
- * The next send after the one that just went out, or null when there is none.
- *
- * `after` is normally "now", and the result is ALWAYS strictly greater than it.
- * That is the whole no-duplicates guarantee: a reminder whose next run is still
- * in the past would be picked up again by the very next tick, so a scheduler
- * that had been down for three days would send three copies of a daily reminder
- * in three minutes. Skipping straight past the missed occurrences sends exactly
- * one -- a reminder is a nudge, and four stale nudges are worse than one late.
- *
- * Computed rather than looped: `k` is the number of whole periods that have
- * elapsed, so a reminder left unfired for a year costs the same one multiply as
- * one left unfired for a minute.
- */
-export function nextRun(from: Date, repeat: ReminderRepeat, after: Date): Date | null {
-  const step = STEP_MS[repeat];
-  if (step === 0) return null;
-
-  const elapsed = after.getTime() - from.getTime();
-  const periods = Math.max(1, Math.floor(elapsed / step) + 1);
-  return new Date(from.getTime() + periods * step);
-}
 
 /* -------------------------------------------------------------------------- */
 /* Local time <-> stored instant                                               */
@@ -105,11 +40,11 @@ export function nextRun(from: Date, repeat: ReminderRepeat, after: Date): Date |
 export const MAX_TZ_OFFSET_MINUTES = 840;
 
 /* -------------------------------------------------------------------------- */
-/* Clock-box arithmetic (the "First send" hours and minutes boxes)             */
+/* Clock-box arithmetic (the "First run" hours and minutes boxes)              */
 /*                                                                             */
 /* Lives here rather than in the component so it can be asserted from Node --  */
-/* it is fiddly, and every way it can go wrong is silent: a reminder set for a */
-/* time nobody chose still sends perfectly happily.                            */
+/* it is fiddly, and every way it can go wrong is silent: an issue set for a   */
+/* time nobody chose still files itself perfectly happily.                     */
 /* -------------------------------------------------------------------------- */
 
 const pad2 = (value: number) => String(value).padStart(2, '0');
@@ -189,7 +124,7 @@ export function toInstant(local: string, tzOffsetMinutes: number): Date | null {
   return new Date(wall.getTime() + tzOffsetMinutes * MINUTE_MS);
 }
 
-/** The inverse: the instant shifted so UTC getters read the recipient's clock. */
+/** The inverse: the instant shifted so UTC getters read the template's clock. */
 function wallClock(instant: Date, tzOffsetMinutes: number): Date {
   return new Date(instant.getTime() - tzOffsetMinutes * MINUTE_MS);
 }
@@ -202,7 +137,6 @@ function fromWallClock(wall: Date, tzOffsetMinutes: number): Date {
 /* -------------------------------------------------------------------------- */
 /* Recurring tickets                                                           */
 /*                                                                             */
-/* A second cadence vocabulary, for `RecurringTicket` rather than `Reminder`.  */
 /* Everything below computes an occurrence from the template's IMMUTABLE       */
 /* anchor, never from the previous occurrence -- see `nextOccurrence` for what  */
 /* that buys and what breaks without it.                                       */
@@ -295,8 +229,7 @@ function monthlyWall(anchorWall: Date, k: number): Date {
  *     Jan 31 -> Feb 28 -> Mar 31, where chaining would clamp once in February
  *     and never come back.
  *
- * Missed occurrences are SKIPPED, not replayed, exactly as `nextRun` skips
- * missed reminders. A scheduler down for a week spawns one ticket per template
+ * Missed occurrences are SKIPPED, not replayed. A scheduler down for a week spawns one ticket per template
  * rather than seven: six stale review tickets are noise that buries the one
  * that matters, and the work they stand for did not happen anyway.
  */
@@ -366,7 +299,7 @@ export function dueDateFor(instant: Date, tzOffsetMinutes: number): Date {
 /**
  * Fixed locale, and formatted in UTC on an already-shifted instant -- so the
  * server, the cron process and the browser hydrating the markup cannot disagree
- * about what a reminder says. Same rule as `formatDay` in `src/lib/issues.ts`.
+ * about what a schedule says. Same rule as `formatDay` in `src/lib/issues.ts`.
  */
 const WHEN = new Intl.DateTimeFormat('en-GB', {
   weekday: 'short',
@@ -397,66 +330,4 @@ export function formatOffset(tzOffsetMinutes: number): string {
 /** The two together, which is how every surface actually shows a time. */
 export function formatWhen(instant: Date, tzOffsetMinutes: number): string {
   return `${formatLocal(instant, tzOffsetMinutes)} (${formatOffset(tzOffsetMinutes)})`;
-}
-
-/* -------------------------------------------------------------------------- */
-/* Speech                                                                      */
-/*                                                                             */
-/* What a phone call actually says. Pure and here rather than in `voice.ts` so  */
-/* `scripts/check-model.ts` can assert it from plain Node -- the wording is the */
-/* entire user-visible product of a call, and every way it can go wrong is      */
-/* silent to everyone except the person whose phone just rang.                  */
-/* -------------------------------------------------------------------------- */
-
-/**
- * Collapses whitespace and guarantees a sentence ends in a full stop.
- *
- * The full stop is not punctuation, it is TIMING: Amazon Polly pauses at one,
- * and without it two clauses run together into a single unintelligible breath.
- * Newlines in a title would otherwise be read as nothing at all.
- */
-function sentence(text: string): string {
-  const clean = text.replace(/\s+/g, ' ').trim();
-  if (!clean) return '';
-  return /[.!?]$/.test(clean) ? clean : `${clean}.`;
-}
-
-/**
- * The script for a reminder call.
- *
- * THE TITLE IS SPOKEN TWICE, with the second pass introduced by "Again". The
- * first second or so of a Twilio call is routinely clipped by the carrier while
- * the audio path settles, so a message that opens with the important part
- * reliably loses it. The preamble is there to be sacrificed; the repeat is there
- * because a person who missed it has no way to ask.
- */
-export function speechFor(input: {
-  title: string;
-  /** Project or organization name -- the reason the nudge exists. */
-  scope: string;
-  /** Null when the recipient scheduled it themselves, which drops the clause. */
-  setBy: string | null;
-}): string {
-  return [
-    'Hello. This is a reminder from Flone.',
-    `Your reminder is. ${sentence(input.title)}`,
-    sentence(`This is about ${input.scope}`),
-    input.setBy ? sentence(`It was scheduled for you by ${input.setBy}`) : '',
-    `Again. ${sentence(input.title)}`,
-    'Goodbye.',
-  ]
-    .filter(Boolean)
-    .join(' ');
-}
-
-/**
- * A verification code, read one digit at a time.
- *
- * `123456` spoken as a number is "one hundred twenty-three thousand four hundred
- * fifty-six", which nobody can type. The full stops force a pause between
- * digits, and the code is repeated for the same reason a reminder's title is.
- */
-export function speechForCode(code: string): string {
-  const digits = code.split('').join('. ');
-  return `Hello. This is Flone with your phone verification code. ${digits}. Again. ${digits}. Goodbye.`;
 }

@@ -46,7 +46,6 @@ The whole application, 50 tools. Every one of them is the same Server Action the
 | Organizations | `create_organization`, `rename_organization`, `delete_organization` | anyone may create; rename is `ADMIN`+, delete is `OWNER` |
 | Members | `add_member`, `set_member_role`, `remove_member` | `ADMIN` or `OWNER`; granting `OWNER` is `OWNER`-only |
 | Daily Challenges | `list_challenges`, `add_challenge`, `remove_challenge`, `move_challenge` | your own board only |
-| Reminders | `list_reminders`, `create_reminder`, `delete_reminder` | any member; delete is setter/recipient/`ADMIN` |
 | Recurring tickets | `list_recurring_tickets`, `create_recurring_ticket`, `update_recurring_ticket`, `reschedule_recurring_ticket`, `set_recurring_ticket_paused`, `delete_recurring_ticket` | any member; delete is creator/`ADMIN`/`OWNER` |
 | Documents | `list_documents`, `get_document`, `create_document`, `update_document`, `move_document`, `set_document_shared`, `delete_document` | any member; sharing and delete are author/`ADMIN`/`OWNER`, and delete takes the whole subtree |
 | Saved views | `list_views`, `create_view`, `delete_view` | any member; delete is creator/`ADMIN` |

@@ -214,7 +214,7 @@ async function sendViaSmtp(mail: Mail, from: string, ref: string): Promise<void>
  * Render both parts and send. NEVER THROWS, exactly like `sendMail`: a template
  * that blows up is one log line, not a failed caller.
  *
- * Awaited directly by the reminder scheduler, which is not serving a browser and
+ * Awaited directly by the recurring-ticket tick, which is not serving a browser and
  * so has no response for `after()` to run behind -- and which wants the send
  * finished before the process is free to exit.
  */

@@ -45,7 +45,6 @@ Then act. Everything the web app can do is here:
 - **Labels** — `create_label`, `update_label` (rename or recolour), `delete_label`. Per-project and shared by everyone in it.
 - **Organizations** — `create_organization`, `rename_organization`, `delete_organization`.
 - **Members** — `add_member` (by email; they must already have an account), `set_member_role`, `remove_member`.
-- **Reminders** — `list_reminders`, `create_reminder`, `delete_reminder`. A scheduled email or phone call, for anyone in the org.
 - **Recurring tickets** — `list_recurring_tickets`, `create_recurring_ticket`, `update_recurring_ticket`, `reschedule_recurring_ticket`, `set_recurring_ticket_paused`, `delete_recurring_ticket`.
 - **Daily Challenges** — `list_challenges`, `add_challenge`, `remove_challenge`, `move_challenge`. The token owner's own cherry-picked board, spanning projects.
 - **Saved views** — `list_views`, `create_view`, `delete_view`.

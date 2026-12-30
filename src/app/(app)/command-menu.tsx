@@ -20,7 +20,6 @@ import { useRouter } from 'next/navigation';
 import { Dialog, Modal, ModalOverlay } from 'react-aria-components';
 
 import {
-  IconBell,
   IconBoard,
   IconCompose,
   IconCycle,
@@ -158,7 +157,6 @@ export function CommandMenu({ orgs, activeOrg, activeProject, isAdmin, composeHa
       list.push(
         { id: 'go-workspaces', group: 'Navigation', label: 'Go to workspaces', keywords: o.name, icon: <IconWorkspaces />, shortcut: ['G', 'W'], run: () => go(o.href) },
         { id: 'go-challenges', group: 'Navigation', label: 'Go to daily challenges', keywords: 'today picks', icon: <IconFlag />, shortcut: ['G', 'T'], run: () => go(o.challengesHref) },
-        { id: 'go-reminders', group: 'Navigation', label: 'Go to reminders', keywords: 'schedule email', icon: <IconBell />, shortcut: ['G', 'R'], run: () => go(o.remindersHref) },
         { id: 'go-settings', group: 'Navigation', label: 'Go to settings', keywords: 'members organization', icon: <IconSettings />, shortcut: ['G', 'S'], run: () => go(o.settingsHref) },
       );
     }
@@ -502,7 +500,6 @@ const SHORTCUT_GROUPS: Array<{ title: string; items: Array<{ label: string; keys
       { label: 'Go to project home', keys: ['G', 'H'] },
       { label: 'Go to workspaces', keys: ['G', 'W'] },
       { label: 'Go to daily challenges', keys: ['G', 'T'] },
-      { label: 'Go to reminders', keys: ['G', 'R'] },
       { label: 'Go to settings', keys: ['G', 'S'] },
     ],
   },

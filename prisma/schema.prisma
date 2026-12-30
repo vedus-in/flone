@@ -81,20 +81,10 @@ model User {
   /// is the whole claim the column makes.
   emailVerified DateTime?
 
-  /// E.164, and set ONLY by its owner on `/account`. Reminder calls go here.
-  ///
-  /// Nobody else may write it, and nothing may be called until `phoneVerified`
-  /// is stamped: without both rules this column is a robocall vector, because
-  /// scheduling a daily reminder for yourself is something any member may do.
-  phone         String?
-  /// Null means the number has never answered a verification call. The exact
-  /// counterpart of `emailVerified`, enforced in the same place -- the
-  /// scheduler -- so a new call site cannot forget it.
-  phoneVerified DateTime?
-  /// sha256 of the 6-digit code the verification call speaks. Hashed for the
-  /// same reason session tokens are, and CLEARED ON THE FIRST ATTEMPT whether
-  /// or not it matched: one guess per placed call is what makes six digits
-  /// enough without an attempt counter or a rate limiter.
+  /// RETIRED with reminders, along with `Reminder` below: nothing reads or
+  /// writes these four. Kept only because dropping a column destroys data.
+  phone              String?
+  phoneVerified      DateTime?
   phoneCodeHash      String?
   phoneCodeExpiresAt DateTime?
 
@@ -553,76 +543,44 @@ enum ReminderRepeat {
   WEEKLY
 }
 
-/// How a reminder reaches its recipient. `BOTH` is one row and one claim, so a
-/// reminder that emails and calls still fires at most once.
 enum ReminderChannel {
   EMAIL
   CALL
   BOTH
 }
 
-/// A scheduled email nudge. PURELY ADDITIVE: nothing in the reminder flow reads
-/// or writes a Ticket, a Board or a WorkflowState, so this table cannot change
-/// what any existing view shows.
-///
-/// SCOPE IS A NULLABLE FOREIGN KEY, NOT AN ENUM. `projectId == null` means the
-/// reminder is about the whole organization; non-null means one project. A
-/// second `scope` column would be a value that could disagree with the id beside
-/// it, and there is no third scope to make it worth the risk.
-///
-/// `nextRunAt` is the ONLY thing the scheduler reads, and writing it is how a
-/// send is claimed: the tick advances it with a conditional `updateMany` that
-/// matches on the value it read, so two overlapping ticks cannot both send the
-/// same occurrence. Null means "not scheduled" -- a one-time reminder that has
-/// already fired -- which is also why the due query (`nextRunAt <= now`) needs
-/// no second `active` flag to skip them.
-///
-/// `tzOffsetMinutes` is `Date.prototype.getTimezoneOffset()` from the creator's
-/// browser, stored so the cron process can render the time the person actually
-/// picked. See `src/lib/reminder-math.ts` for the arithmetic and for the DST
-/// ceiling this accepts.
-///
-/// Both User relations cascade. A reminder is a notification setting, not
-/// authored content, so unlike `Ticket.createdById` there is nothing here worth
-/// blocking a user delete over.
+/// RETIRED. Reminders were removed from the app and nothing reads or writes this
+/// table. It stays because dropping it would destroy what people had scheduled;
+/// drop it, both enums above and the `User.phone*` columns in a migration of
+/// their own once nobody needs those rows.
 model Reminder {
-  id             String         @id @default(cuid())
-  organizationId String
-  organization   Organization   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  /// Null = organization scope. Cascade, not SetNull: deleting a project must
-  /// not silently promote its reminders to organization-wide ones.
-  projectId      String?
-  project        Project?       @relation(fields: [projectId], references: [id], onDelete: Cascade)
-  title          String
-  repeat         ReminderRepeat @default(ONCE)
-  /// Defaulted to EMAIL, which is what every pre-existing row becomes: the
-  /// migration adds the column with a default and rewrites nothing, so no
-  /// reminder scheduled before this feature suddenly starts phoning anyone.
-  channel        ReminderChannel @default(EMAIL)
-  nextRunAt      DateTime?
-  lastSentAt     DateTime?
-  tzOffsetMinutes Int           @default(0)
-  recipientId    String
-  recipient      User           @relation("ReminderRecipient", fields: [recipientId], references: [id], onDelete: Cascade)
-  createdById    String
-  createdBy      User           @relation("ReminderCreatedBy", fields: [createdById], references: [id], onDelete: Cascade)
-  createdAt      DateTime       @default(now())
-  updatedAt      DateTime       @updatedAt
+  id              String          @id @default(cuid())
+  organizationId  String
+  organization    Organization    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  projectId       String?
+  project         Project?        @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  title           String
+  repeat          ReminderRepeat  @default(ONCE)
+  channel         ReminderChannel @default(EMAIL)
+  nextRunAt       DateTime?
+  lastSentAt      DateTime?
+  tzOffsetMinutes Int             @default(0)
+  recipientId     String
+  recipient       User            @relation("ReminderRecipient", fields: [recipientId], references: [id], onDelete: Cascade)
+  createdById     String
+  createdBy       User            @relation("ReminderCreatedBy", fields: [createdById], references: [id], onDelete: Cascade)
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
 
-  /// The scheduler's whole query. Every other column is read only after a row
-  /// has already been found through this one.
   @@index([nextRunAt])
-  /// The list on `/orgs/[orgSlug]/reminders`.
   @@index([organizationId])
 }
 
 /// How often a `RecurringTicket` spawns.
 ///
-/// DELIBERATELY NOT `ReminderRepeat`. There is no `ONCE`: a one-time pre-filled
-/// ticket is called creating a ticket, and that form already exists. And there
-/// IS a `WEEKDAYS`, because a ticket is work and work has working days, where a
-/// reminder is a nudge and fires whenever it was asked to. Two different value
-/// sets, so two enums rather than one union that is wrong at both ends.
+/// There is no `ONCE`: a one-time pre-filled ticket is called creating a ticket,
+/// and that form already exists. And there IS a `WEEKDAYS`, because a ticket is
+/// work and work has working days.
 enum TicketRepeat {
   DAILY
   WEEKDAYS
@@ -642,8 +600,7 @@ enum TicketRepeat {
 /// `nextRunAt` is the ONLY thing the scheduler reads, and writing it is how a
 /// spawn is claimed: the tick advances it with a conditional `updateMany` that
 /// matches on the value it read, so two overlapping ticks cannot both spawn the
-/// same occurrence. Exactly the mechanism `Reminder` uses, and null means the
-/// same thing -- not scheduled -- which here is what PAUSED is. A paused
+/// same occurrence. Null means not scheduled, which here is what PAUSED is. A paused
 /// template keeps its accumulated description instead of being deleted to stop
 /// it, and needs no second boolean the due query could disagree with.
 ///
@@ -654,8 +611,8 @@ enum TicketRepeat {
 /// Challenges board resolving columns by state TYPE.
 ///
 /// `tzOffsetMinutes` is `Date.prototype.getTimezoneOffset()` from the creator's
-/// browser, as on `Reminder` and with the same accepted DST ceiling. It is
-/// load-bearing beyond formatting here: the WEEKDAYS test and the MONTHLY
+/// browser, with the DST ceiling `src/lib/schedule-math.ts` accepts. It is
+/// load-bearing beyond formatting: the WEEKDAYS test and the MONTHLY
 /// day-of-month arithmetic both run on the template's own wall clock, or a
 /// template on the far side of the date line skips the wrong days.
 model RecurringTicket {
@@ -675,14 +632,14 @@ model RecurringTicket {
   /// The first occurrence. EVERY later occurrence is computed from it, never
   /// from the previous one -- that is what stops a monthly template anchored on
   /// the 31st from clamping to the 28th in February and then staying there
-  /// forever. See `nextOccurrence` in src/lib/reminder-math.ts.
+  /// forever. See `nextOccurrence` in src/lib/schedule-math.ts.
   anchorAt       DateTime
   /// Null = PAUSED. The due query is `nextRunAt <= now`, which never matches
   /// null, so a paused template is skipped without a second flag.
   nextRunAt      DateTime?
   lastSpawnedAt  DateTime?
   tzOffsetMinutes Int         @default(0)
-  /// Cascade, like `Reminder`: configuration, not authored content. In practice
+  /// Cascade: configuration, not authored content. In practice
   /// a creator with authored tickets cannot be hard-deleted anyway
   /// (`Ticket.createdById` is Restrict), so a live template always has a live
   /// creator for the rows it spawns to name.

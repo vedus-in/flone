@@ -215,8 +215,8 @@ export function visibleProject(userId: string, scope: ProjectScope = {}): Prisma
 
 /**
  * Non-throwing "may this person see this project?", for the callers that need
- * the answer about SOMEBODY ELSE: the assignee pickers, the recurring-ticket
- * spawn, and the reminder tick. Same predicate, applied to the candidate's id
+ * the answer about SOMEBODY ELSE: the assignee pickers and the recurring-ticket
+ * spawn. Same predicate, applied to the candidate's id
  * rather than the caller's, so a private project cannot be used to hand work to
  * somebody who cannot open it -- and so work already handed out stops following
  * them the moment they come off the project.
@@ -922,42 +922,6 @@ export async function requireStateInProject(
   return state;
 }
 
-/**
- * MANDATORY before storing a client-supplied `projectId` against an
- * already-authorized organization -- the reminder scope selector is the only
- * caller today. Returns the same `ProjectRef` shape the path builders take, so
- * a scoped reminder can be linked without a second query.
- *
- * Takes the CALLER's id as well as the organization, because "a project in this
- * org" stopped being enough the moment projects could be private: without it,
- * scoping a reminder to a project you cannot see would put its name on a page
- * that is otherwise careful never to show it.
- */
-export async function requireProjectInOrg(
-  organizationId: string,
-  projectId: string,
-  userId: string,
-): Promise<ProjectRef> {
-  const project = await prisma.project.findFirst({
-    where: visibleProject(userId, { id: projectId, organizationId }),
-    select: {
-      id: true,
-      name: true,
-      key: true,
-      description: true,
-      workspace: { select: { slug: true } },
-    },
-  });
-  if (!project) throw new AuthzError('NOT_FOUND');
-  return {
-    id: project.id,
-    name: project.name,
-    key: project.key,
-    description: project.description,
-    workspaceSlug: project.workspace.slug,
-  };
-}
-
 /** MANDATORY before any write of `Ticket.boardId` to a non-null value. */
 export async function requireBoardInProject(
   projectId: string,
@@ -1023,35 +987,14 @@ export async function filterLabelsInProject(
 }
 
 /**
- * MANDATORY before any write of `Ticket.assigneeId`. NOT_FOUND if the candidate
- * has no Membership in this organization, so assignment cannot be used to probe
- * for user ids across the tenant boundary.
- *
- * Pass `projectId` whenever the thing being handed over BELONGS to a project --
- * an issue, or a reminder scoped to one. The check then narrows to people who
- * can actually see that project, which for a private one is its member list
- * rather than the whole organization. Handing somebody an issue they cannot
- * open is not a courtesy, and their name in the assignee column is itself a
- * disclosure that the project exists.
- *
- * Omit it only for genuinely org-wide subjects -- an unscoped reminder.
+ * MANDATORY before adding somebody to a project. NOT_FOUND if the candidate has
+ * no Membership in this organization, so the form cannot be used to probe for
+ * user ids across the tenant boundary.
  */
 export async function assertOrgMember(
   organizationId: string,
   candidateUserId: string,
-  projectId?: string | null,
 ): Promise<void> {
-  if (projectId) {
-    // The project predicate already proves organization membership, so this is
-    // one query rather than two -- and the same one every loader above runs.
-    const project = await prisma.project.findFirst({
-      where: visibleProject(candidateUserId, { id: projectId, organizationId }),
-      select: { id: true },
-    });
-    if (!project) throw new AuthzError('NOT_FOUND');
-    return;
-  }
-
   const membership = await prisma.membership.findFirst({
     where: { organizationId, userId: candidateUserId },
     select: { id: true },
@@ -1140,16 +1083,6 @@ export function challengesPath(org: OrgRef): string {
   return `${orgPath(org)}/challenges`;
 }
 
-/**
- * Scheduled reminders, at ORGANIZATION scope for the same reason the challenges
- * board is: a reminder may name any project in the organization, or none at
- * all, so there is no one workspace it belongs under. `reminders` is in
- * `RESERVED_SLUGS` so a workspace cannot be created at this path and shadow it.
- */
-export function remindersPath(org: OrgRef): string {
-  return `${orgPath(org)}/reminders`;
-}
-
 export function workspacePath(org: OrgRef, workspace: WorkspaceRef): string {
   return `${orgPath(org)}/${encodeURIComponent(workspace.slug)}`;
 }
@@ -1190,7 +1123,7 @@ export function boardPath(org: OrgRef, project: ProjectRef, board: BoardRef): st
 }
 
 /**
- * Recurring ticket templates, at PROJECT scope -- unlike `remindersPath`, which
+ * Recurring ticket templates, at PROJECT scope -- unlike `challengesPath`, which
  * is organization-scoped. Everything the page offers belongs to one project:
  * its labels, and the Todo-type state a spawned ticket lands in.
  *

@@ -35,7 +35,7 @@ import {
   type CalendarDate,
 } from '@internationalized/date';
 
-import { formatLocalDateTime, stepClock, typeClockDigit } from '@/lib/reminder-math';
+import { formatLocalDateTime, stepClock, typeClockDigit } from '@/lib/schedule-math';
 
 /**
  * "First send" — one field: date segments, hours and minutes, a clock menu and
@@ -61,7 +61,7 @@ import { formatLocalDateTime, stepClock, typeClockDigit } from '@/lib/reminder-m
  * shadcn/ui's `Input` and `Label`, neither of which exists in this app. Pulling
  * them in would stand a second design system up beside Untitled UI for the sake
  * of two boxes. What is reproduced here is the BEHAVIOUR, on this app's own
- * field tokens; the arithmetic in `reminder-math.ts` matches its
+ * field tokens; the arithmetic in `schedule-math.ts` matches its
  * `time-picker-utils.ts` exactly, including the wrap-on-arrow and clamp-on-type
  * asymmetry.
  *

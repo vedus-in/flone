@@ -12,7 +12,7 @@
 
 - **Boards** with drag and drop, your own workflow states, priorities, labels, due dates and assignees
 - **Issues** in Markdown, with checklists, comments, @mentions and pasted screenshots
-- **Cycles, saved views, recurring tickets and reminders** (by email, or a phone call if you want one)
+- **Cycles, saved views and recurring tickets**
 - **Documents**: nested Markdown pages per project, publishable by link
 - **Organizations and workspaces** with Owner, Admin and Member roles and email invitations
 - **MCP server and CLI**: 50 tools that let Claude, Cursor or any MCP client do what you can do in the UI
@@ -47,7 +47,7 @@ Open [localhost:3000](http://localhost:3000) and register. The confirmation emai
 
 ## Deploy
 
-- **Railway:** one click with the button above. It sets up the app, Postgres and the reminders scheduler.
+- **Railway:** one click with the button above. It sets up the app, Postgres and the recurring-ticket scheduler.
 - **Your own server:** Docker Compose behind any HTTPS proxy. See [Self-hosting](docs/self-hosting.md).
 
 ## Connect your AI assistant

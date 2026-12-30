@@ -70,7 +70,6 @@ const REST: Array<[name: string, what: string, tool: string]> = [
   ['Saved views', 'Filter the issue list once, name it, and share it with the project', 'create_view'],
   ['Daily Challenges', 'A private board for today, picked from any project in your organization', 'add_challenge'],
   ['Recurring issues', 'Daily, weekday, weekly or monthly, already assigned when they appear', 'create_recurring_ticket'],
-  ['Reminders', 'An email to you or your teammates, once, daily or weekly', 'create_reminder'],
   ['Sub-issues', 'Break an issue down and keep the pieces attached to it', 'update_ticket'],
   ['Labels', 'One set per project, on issues and in every filter', 'create_label'],
 ];
@@ -81,7 +80,7 @@ const REST_COLUMNS = 'gap-x-(--gap) lg:grid-cols-[minmax(0,1fr)_minmax(0,2.35fr)
 const CONTAINERS: Array<[name: string, image: string, job: string]> = [
   ['app', 'built from this repo', 'The web app and the MCP server, on port 3000'],
   ['db', 'postgres:16-alpine', 'Everything you write'],
-  ['cron', 'curlimages/curl:8.11.1', 'Reminders and recurring issues, once a minute'],
+  ['cron', 'curlimages/curl:8.11.1', 'Recurring issues, once a minute'],
 ];
 
 const calls = sessions.flatMap(({ spans }) => spans.map(({ ms }) => ms)).sort((a, b) => a - b);

@@ -8,7 +8,7 @@ flone.run is a Coolify service on a server it shares with live products. **Never
 | --- | --- | --- | --- |
 | `flone-app` | The website and the app | 0.75 | 1 GB |
 | `flone-db` | Postgres 18 | 0.5 | 512 MB |
-| `flone-cron` | Triggers reminders and recurring tickets once a minute | 0.1 | 64 MB |
+| `flone-cron` | Triggers recurring tickets once a minute | 0.1 | 64 MB |
 
 ## Settings
 

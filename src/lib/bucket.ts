@@ -13,8 +13,7 @@ import { createHash, createHmac } from 'node:crypto';
  * weight.
  *
  * WHY NOT `Bun.s3`, which the design note proposed. Bun is this repo's package
- * manager and its `services/voice` runtime, but the Next server is NOT running
- * under it: `bun run start` executes `next`, whose bin shim carries a
+ * manager, but the Next server is NOT running under it: `bun run start` executes `next`, whose bin shim carries a
  * `#!/usr/bin/env node` shebang, and `bun run` honours that shebang unless
  * invoked as `bun --bun run`. So `Bun.s3` is `undefined` in a route handler and
  * the failure would be a production-only TypeError. `node:crypto` and `fetch`

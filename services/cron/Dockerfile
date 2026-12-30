@@ -1,4 +1,4 @@
-# The reminders and recurring-tickets trigger, as a Railway cron service. See
+# The recurring-tickets trigger, as a Railway cron service. See
 # README.md next to this file.
 #
 # A Dockerfile rather than a start command, because Railway splits a start
