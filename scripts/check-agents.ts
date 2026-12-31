@@ -70,7 +70,7 @@ await check('every tool that changes something has a sentence', () => {
 
 await check('an update says what changed', () => {
   const say = (args: Record<string, unknown>, updated: string[]) =>
-    describeActivity('update_ticket', args, { updated }).text;
+    describeActivity('update_ticket', args, { updated })?.text;
   assert.equal(say({ assignee: 'me' }, ['assignee']), 'took it');
   assert.equal(say({ assignee: '' }, ['assignee']), 'unassigned it');
   assert.equal(
@@ -81,16 +81,24 @@ await check('an update says what changed', () => {
 
 await check('a comment carries its opening, and only a path here is a link', () => {
   const long = describeActivity('create_comment', { body: 'x'.repeat(999) }, { ticketId: 't' });
+  assert.ok(long);
   assert.equal(long.text, 'commented');
   assert.equal(long.ticketId, 't');
   assert.ok(long.body && long.body.length < 300);
   const markdown = '## Done\n\n- **4 s** to `move_ticket` in [the log](/x)\n- 2 * 3';
   const read = describeActivity('create_comment', { body: markdown }, {});
-  assert.equal(read.body, 'Done 4 s to move_ticket in the log 2 * 3');
+  assert.equal(read?.body, 'Done 4 s to move_ticket in the log 2 * 3');
   for (const url of ['https://example.com', '//example.com', 'javascript:alert(1)']) {
-    assert.equal(describeActivity('create_board', {}, { url }).url, null);
+    assert.equal(describeActivity('create_board', {}, { url })?.url, null);
   }
-  assert.equal(describeActivity('create_board', {}, { url: '/orgs/a' }).url, '/orgs/a');
+  assert.equal(describeActivity('create_board', {}, { url: '/orgs/a' })?.url, '/orgs/a');
+});
+
+await check('an attached video is told once, when it is there to watch', () => {
+  assert.equal(describeActivity('create_upload', { filename: 'reel.mp4' }, {}), null);
+  const attached = describeActivity('finish_upload', { body: 'Version 3' }, { filename: 'reel.mp4' });
+  assert.equal(attached?.text, 'attached “reel.mp4”');
+  assert.equal(attached?.body, 'Version 3');
 });
 
 /* -------------------------------------------------------------------------- */
