@@ -2187,7 +2187,7 @@ export const TOOLS: Tool[] = [
         );
         if (!result.ok) {
           throw new ToolError(
-            `The file is attached, but the comment was not posted: ${result.error} Post it with create_comment, with this in the body: ${file.markdown}`,
+            `The file is attached, but posting the comment failed: ${result.error} Look at the ticket with get_ticket first, as the comment may be there. If it is not, post it with create_comment, with this in the body: ${file.markdown}`,
           );
         }
       }
@@ -2197,6 +2197,7 @@ export const TOOLS: Tool[] = [
         attachmentId: file.id,
         filename: file.filename,
         commented: posted,
+        alreadyFinished: !file.first,
         ...(file.first ? {} : { note: 'This upload was already finished, so nothing was posted again.' }),
         markdown: file.markdown,
         ticketId: ctx.ticket.id,

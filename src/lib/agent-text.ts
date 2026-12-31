@@ -69,7 +69,7 @@ function updated(args: Values, result: Values): string {
 /**
  * One sentence per tool that changes something, read after the agent's name.
  * "it" is the issue, whose title is shown beside the sentence. Null for a step
- * that leaves nothing to look at yet.
+ * that leaves nothing new to look at.
  */
 export const ACTIVITY: Record<string, (args: Values, result: Values) => string | null> = {
   create_ticket: () => 'created it',
@@ -84,7 +84,8 @@ export const ACTIVITY: Record<string, (args: Values, result: Values) => string |
   delete_comment: () => 'deleted a comment',
 
   create_upload: () => null,
-  finish_upload: (_args, result) => `attached${named(result.filename)}`,
+  finish_upload: (_args, result) =>
+    result.alreadyFinished ? null : `attached${named(result.filename)}`,
   delete_attachment: (_args, result) => `deleted the file${named(result.filename)}`,
 
   create_document: (args) => `wrote the document${named(args.title)}`,

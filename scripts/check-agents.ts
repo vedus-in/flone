@@ -99,6 +99,8 @@ await check('an attached video is told once, when it is there to watch', () => {
   const attached = describeActivity('finish_upload', { body: 'Version 3' }, { filename: 'reel.mp4' });
   assert.equal(attached?.text, 'attached “reel.mp4”');
   assert.equal(attached?.body, 'Version 3');
+  const again = { filename: 'reel.mp4', alreadyFinished: true };
+  assert.equal(describeActivity('finish_upload', { body: 'Version 3' }, again), null);
 });
 
 /* -------------------------------------------------------------------------- */
