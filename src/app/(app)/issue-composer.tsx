@@ -33,6 +33,7 @@ import { AttachImageButton, useImageAttach } from '@/components/image-attach';
 import { Assignee, PriorityIcon, StateIcon } from '@/components/issue-row';
 import {
   IconBoard,
+  IconCheck,
   IconChevronRight,
   IconClose,
   IconCycle,
@@ -487,14 +488,18 @@ export function IssueComposer({
                         className={cx(
                           'flex h-6 items-center gap-1.5 rounded-full border px-2.5 text-xs font-medium transition-colors outline-focus-ring focus-visible:outline-2 focus-visible:outline-offset-1',
                           on
-                            ? 'border-primary bg-tertiary text-primary'
+                            ? 'border-brand bg-brand-secondary text-primary'
                             : 'border-primary text-tertiary hover:bg-tertiary hover:text-secondary',
                         )}
                       >
-                        <span
-                          aria-hidden="true"
-                          className={cx('size-2 rounded-full', colorClass(label.color).dot)}
-                        />
+                        {/* One slot for both, so selecting a label never moves its neighbours. */}
+                        <span aria-hidden="true" className="grid size-3 shrink-0 place-items-center">
+                          {on ? (
+                            <IconCheck className={cx('size-3', colorClass(label.color).text)} />
+                          ) : (
+                            <span className={cx('size-2 rounded-full', colorClass(label.color).dot)} />
+                          )}
+                        </span>
                         {label.name}
                       </button>
                     );
