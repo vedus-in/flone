@@ -292,7 +292,9 @@ export async function notifyIssueAssigned(input: {
 /** Longer comment bodies are cut here rather than in the template. */
 const COMMENT_PREVIEW_CHARS = 600;
 
-function preview(body: string): string {
+function preview(markdown: string): string {
+  // An attached file by its name: its address means nothing in an email.
+  const body = markdown.replace(/!\[([^\]]*)\]\(\/api\/attachments\/[^)]*\)/g, '[$1]');
   return body.length > COMMENT_PREVIEW_CHARS
     ? `${body.slice(0, COMMENT_PREVIEW_CHARS)}...`
     : body;

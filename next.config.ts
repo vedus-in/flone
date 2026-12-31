@@ -10,39 +10,44 @@ import type { NextConfig } from 'next';
  * `frame-ancestors 'none'` — none of which need a nonce.
  */
 /**
- * The attachment bucket's origin, for `img-src`.
+ * The attachment bucket's origin, for `img-src`, `media-src` and `connect-src`.
  *
  * `GET /api/attachments/<id>` answers 302 to a presigned bucket URL, and a CSP
  * fetch directive is RE-CHECKED ON EVERY REDIRECT HOP. So `img-src 'self'` alone
  * blocks the image even though the page only ever asked this origin for it, and
  * the failure is a console-only CSP violation that looks exactly like a broken
- * upload.
+ * upload. A video is the same through `media-src`, and is also uploaded straight
+ * to the bucket, which is `connect-src`.
  *
  * READ AT BUILD TIME, because `headers()` is compiled into the routes manifest.
  * `S3_ENDPOINT` must therefore be present in the BUILD environment, not just at
  * runtime -- on Railway a service variable is both, so the reference variable in
  * `.env.example` is enough. With it unset the app builds and every other feature
  * works; attachments upload and then refuse to render, which is the one failure
- * mode worth this comment.
+ * mode worth this comment. `warnIfBlocked` in `src/lib/bucket.ts` logs it.
  */
-function bucketImageSource(): string {
+function bucketOrigin(): string {
   const endpoint = process.env.S3_ENDPOINT?.trim();
   if (!endpoint) return '';
   try {
-    return ` ${new URL(endpoint).origin}`;
+    return new URL(endpoint).origin;
   } catch {
-    console.warn('[csp] S3_ENDPOINT is not a URL; attachment images will be blocked');
+    console.warn('[csp] S3_ENDPOINT is not a URL; attachments will be blocked');
     return '';
   }
 }
+
+const BUCKET_ORIGIN = bucketOrigin();
+const BUCKET_SOURCE = BUCKET_ORIGIN && ` ${BUCKET_ORIGIN}`;
 
 const CONTENT_SECURITY_POLICY = [
   "default-src 'self'",
   "script-src 'self' 'unsafe-inline' 'unsafe-eval'",
   "style-src 'self' 'unsafe-inline'",
-  `img-src 'self' data:${bucketImageSource()}`,
+  `img-src 'self' data:${BUCKET_SOURCE}`,
+  `media-src 'self'${BUCKET_SOURCE}`,
   "font-src 'self'",
-  "connect-src 'self'",
+  `connect-src 'self'${BUCKET_SOURCE}`,
   "object-src 'none'",
   "base-uri 'none'",
   "form-action 'self'",
@@ -64,6 +69,8 @@ const SECURITY_HEADERS = [
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
+  // Compiled in, so the running app can tell which bucket this policy allows.
+  env: { FLONE_BUILT_BUCKET_ORIGIN: BUCKET_ORIGIN },
   reactStrictMode: true,
   experimental: {
     serverActions: {

@@ -9,19 +9,34 @@ import {
   type RefObject,
 } from 'react';
 
+import {
+  deleteAttachment,
+  finishUpload,
+  startUpload,
+  type StartedUpload,
+} from '@/app/(app)/attachment-actions';
 import { IconAttach } from '@/components/icons';
 import { FormError, Textarea } from '@/components/ui';
 // The SAME rules the upload route validates with. Not a copy -- see that module's
 // header for why it is one of the two lib modules without `server-only`.
-import { rejectionMessage, validateUpload } from '@/lib/attachments';
+import {
+  ALLOWED_LABEL,
+  ATTACHMENT_ERRORS,
+  IMAGE_MIME_TYPES,
+  VIDEO_MIME_TYPES,
+  isVideo,
+  mimeTypeOf,
+  rejectionMessage,
+  validateUpload,
+} from '@/lib/attachments';
 
 /**
- * Pasting, dropping and picking an image into a Markdown textarea.
+ * Pasting, dropping and picking an image or a video into a Markdown textarea.
  *
  * The whole feature on the client is: put the file on the server, then edit the
  * caller's text. There is no editor, no preview pane and no upload widget --
  * the textarea stays a textarea, and what lands in it is the Markdown
- * `![name](/api/attachments/<id>)` that `Prose` already knows how to render. That
+ * `![name](/api/attachments/<id>)` that `Prose` knows how to render. That
  * is why this is a hook over a controlled value instead of a component: the
  * description editor, the comment composer and the in-place comment editor each
  * already own their draft, and none of them has to hand it over.
@@ -33,7 +48,7 @@ import { rejectionMessage, validateUpload } from '@/lib/attachments';
  * The `#upload-N` token is what makes the replacement safe when two files are
  * pasted at once or the same file is pasted twice -- matching on the filename
  * alone would swap the wrong one. On success the placeholder becomes the real
- * image; on failure it is removed and the caller shows the error. Either way the
+ * file; on failure it is removed and the caller shows the error. Either way the
  * text the user typed around it is untouched, which is the entire reason the
  * current draft is read from a ref rather than from the closure: uploads take
  * seconds and people keep typing.
@@ -51,9 +66,86 @@ import { rejectionMessage, validateUpload } from '@/lib/attachments';
  * uploaded over a hotel connection to be told no at the far end. `accept` on the
  * file input is still only a picker convenience, and the server still re-checks
  * everything: this is a faster no, not the only one.
+ *
+ * A VIDEO DOES NOT GO THE SAME WAY AS AN IMAGE. An image is posted to this app,
+ * which works with any bucket. A video is far too big for that, so the browser
+ * sends it straight to the bucket, which has to allow it (docs/self-hosting.md).
  */
 
-const UPLOAD_FAILED = 'That image could not be uploaded. Try again.';
+const NOT_SENT = 'The video could not be sent to storage. Check your connection and try again.';
+
+/** The message is ours and safe to show. Anything else that is thrown is not. */
+class UploadError extends Error {}
+
+type Uploaded = { id: string; markdown: string };
+
+async function uploadImage(target: AttachTarget, file: File): Promise<Uploaded> {
+  const body = new FormData();
+  // One field or the other; the route re-derives the project from whichever
+  // it can authorize, never from anything else sent here.
+  if ('ticketId' in target) body.set('ticketId', target.ticketId);
+  else body.set('projectId', target.projectId);
+  body.set('file', file);
+
+  const response = await fetch('/api/attachments', { method: 'POST', body });
+  const result = (await response.json().catch(() => null)) as
+    | { id?: string; url?: string; filename?: string; error?: string }
+    | null;
+
+  if (!response.ok || !result?.id || !result.url) {
+    // The route answers with closed literals only, so its message is safe to
+    // show verbatim; anything unexpected falls back to ours.
+    throw new UploadError(
+      typeof result?.error === 'string' ? result.error : ATTACHMENT_ERRORS.FAILED,
+    );
+  }
+  return { id: result.id, markdown: `![${result.filename ?? file.name}](${result.url})` };
+}
+
+async function uploadVideo(
+  target: AttachTarget,
+  file: File,
+  onProgress: (percent: number) => void,
+): Promise<Uploaded> {
+  const { upload, error } = await startUpload({
+    ...target,
+    name: file.name,
+    type: file.type,
+    size: file.size,
+  });
+  if (!upload) throw new UploadError(error ?? ATTACHMENT_ERRORS.FAILED);
+
+  try {
+    await sendToBucket(upload, file, onProgress);
+    const { file: finished, error: refused } = await finishUpload(upload.id);
+    if (!finished) throw new UploadError(refused ?? ATTACHMENT_ERRORS.FAILED);
+    return finished;
+  } catch (e) {
+    // Gives the space back now. If this fails too, it is given back in three hours.
+    await deleteAttachment(upload.id).catch(() => undefined);
+    throw e;
+  }
+}
+
+/** `fetch` cannot say how much of a file has gone up; this can. */
+function sendToBucket(
+  upload: StartedUpload,
+  file: File,
+  onProgress: (percent: number) => void,
+): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const request = new XMLHttpRequest();
+    request.open('PUT', upload.url);
+    request.setRequestHeader('content-type', upload.mimeType);
+    request.upload.onprogress = (event) => {
+      if (event.lengthComputable) onProgress(Math.floor((event.loaded / event.total) * 100));
+    };
+    request.onload = () =>
+      request.status >= 200 && request.status < 300 ? resolve() : reject(new UploadError(NOT_SENT));
+    request.onerror = () => reject(new UploadError(NOT_SENT));
+    request.send(file);
+  });
+}
 
 /**
  * What the upload is authorized against.
@@ -73,7 +165,7 @@ type UseImageAttachOptions = {
    * CONTROLLED CALLERS PASS BOTH; uncontrolled callers pass neither.
    *
    * The issue editors and the comment boxes hold their draft in state, so the
-   * image has to be inserted through them or React overwrites it on the next
+   * file has to be inserted through them or React overwrites it on the next
    * render. The recurring-template forms are deliberately uncontrolled native
    * controls -- `ActionForm` puts a rejected submit back through `form.elements`,
    * which only reaches real ones -- so there the DOM node IS the draft and this
@@ -100,6 +192,10 @@ export type ImageAttach = {
   upload: (files: FileList | File[] | null) => void;
   /** True while at least one upload is in flight. */
   uploading: boolean;
+  /** How much of the video going up now has gone, 0 to 100. Null for an image. */
+  progress: number | null;
+  /** The ids of everything uploaded so far, for a form whose issue does not exist yet. */
+  uploadedIds: RefObject<string[]>;
   /** True while the caller is not taking files. */
   locked: boolean;
   error: string | null;
@@ -118,6 +214,8 @@ export function useImageAttach({
   if (onValueChange) latest.current = value ?? '';
 
   const [inFlight, setInFlight] = useState(0);
+  const [progress, setProgress] = useState<number | null>(null);
+  const uploadedIds = useRef<string[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
   const token = useRef(0);
@@ -143,7 +241,7 @@ export function useImageAttach({
     const caret = textareaRef.current?.selectionStart ?? current.length;
     const before = current.slice(0, caret);
     const after = current.slice(caret);
-    // Markdown needs the image to start its own line, or it lands mid-paragraph
+    // Markdown needs the file to start its own line, or it lands mid-paragraph
     // and the surrounding sentence wraps around it.
     const lead = before.length > 0 && !before.endsWith('\n') ? '\n' : '';
     write(`${before}${lead}${text}\n${after}`);
@@ -155,32 +253,22 @@ export function useImageAttach({
     setInFlight((count) => count + 1);
 
     try {
-      const body = new FormData();
-      // One field or the other; the route re-derives the project from whichever
-      // it can authorize, never from anything else sent here.
-      if ('ticketId' in target) body.set('ticketId', target.ticketId);
-      else body.set('projectId', target.projectId);
-      body.set('file', file);
-
-      const response = await fetch('/api/attachments', { method: 'POST', body });
-      const result = (await response.json().catch(() => null)) as
-        | { url?: string; filename?: string; error?: string }
-        | null;
-
-      if (!response.ok || !result?.url) {
-        // The route answers with closed literals only, so its message is safe to
-        // show verbatim; anything unexpected falls back to ours.
-        throw new Error(typeof result?.error === 'string' ? result.error : UPLOAD_FAILED);
-      }
-
-      write(read().replace(placeholder, `![${result.filename ?? file.name}](${result.url})`));
+      const uploaded = isVideo(mimeTypeOf(file))
+        ? await uploadVideo(target, file, setProgress)
+        : await uploadImage(target, file);
+      uploadedIds.current.push(uploaded.id);
+      write(read().replace(placeholder, uploaded.markdown));
     } catch (e) {
       write(read().replace(`${placeholder}\n`, '').replace(placeholder, ''));
-      setError(e instanceof Error && e.message ? e.message : UPLOAD_FAILED);
+      setError(e instanceof UploadError ? e.message : ATTACHMENT_ERRORS.FAILED);
     } finally {
       setInFlight((count) => count - 1);
+      setProgress(null);
     }
   }
+
+  const allowed = (file: File) =>
+    validateUpload({ type: mimeTypeOf(file), size: file.size }) === null;
 
   /**
    * Sort the batch into what can be uploaded and what has to be explained.
@@ -193,8 +281,8 @@ export function useImageAttach({
     const all = Array.from(files ?? []);
     if (locked || all.length === 0) return;
 
-    const accepted = all.filter((file) => validateUpload(file) === null);
-    const rejected = all.filter((file) => validateUpload(file) !== null);
+    const accepted = all.filter(allowed);
+    const rejected = all.filter((file) => !allowed(file));
 
     // Always assigned, so a previous complaint clears when the next drop is fine.
     setError(rejectionMessage(rejected));
@@ -218,14 +306,13 @@ export function useImageAttach({
         // No file at all: an ordinary text paste, left completely alone.
         if (files.length === 0) return;
 
-        // A file AND text, none of the files an image -- copying out of Word or
+        // A file AND text, none of the files allowed -- copying out of Word or
         // Excel does this -- is a TEXT paste that happens to carry a file, and
         // swallowing it to complain about the file would break the most common
         // action in the app to explain something nobody asked about. An image wins
         // over text, because pasting a screenshot from a web page is the whole
         // feature and that clipboard always carries markup too.
-        const hasImage = files.some((file) => validateUpload(file) === null);
-        if (!hasImage && event.clipboardData.types.includes('text/plain')) return;
+        if (!files.some(allowed) && event.clipboardData.types.includes('text/plain')) return;
 
         event.preventDefault();
         upload(files);
@@ -263,13 +350,15 @@ export function useImageAttach({
     },
     upload,
     uploading: inFlight > 0,
+    progress,
+    uploadedIds,
     locked,
     error,
   };
 }
 
 /**
- * An UNCONTROLLED Markdown textarea that accepts images, with the attach button
+ * An UNCONTROLLED Markdown textarea that accepts files, with the attach button
  * and any upload error under it.
  *
  * For the recurring-template forms, which submit as plain `FormData` and must stay
@@ -303,7 +392,7 @@ export function ImageAttachTextarea({
  */
 export function AttachImageButton({
   attach,
-  label = 'Attach image',
+  label = 'Attach image or video',
 }: {
   attach: ImageAttach;
   label?: string;
@@ -315,7 +404,7 @@ export function AttachImageButton({
       <input
         ref={inputRef}
         type="file"
-        accept="image/png,image/jpeg,image/gif,image/webp"
+        accept={[...IMAGE_MIME_TYPES, ...VIDEO_MIME_TYPES].join(',')}
         multiple
         className="visually-hidden"
         // Not `aria-hidden`: the button below is its label, and a hidden input the
@@ -334,14 +423,18 @@ export function AttachImageButton({
         disabled={attach.uploading || attach.locked}
         onClick={() => inputRef.current?.click()}
         aria-label={label}
-        title={`${label}: PNG, JPEG, GIF or WebP, up to 10 MB`}
+        title={`${label}: ${ALLOWED_LABEL}`}
         className="flex h-7 min-w-7 items-center justify-center gap-1.5 rounded-md px-1.5 text-xs text-tertiary transition-colors outline-focus-ring hover:bg-tertiary hover:text-primary focus-visible:outline-2 disabled:opacity-60"
       >
         <IconAttach className="size-4" />
-        {attach.uploading ? <span>Uploading...</span> : null}
+        {attach.uploading ? (
+          <span className="tabular-nums">
+            Uploading{attach.progress === null ? '...' : ` ${attach.progress}%`}
+          </span>
+        ) : null}
       </button>
       <span role="status" className="visually-hidden">
-        {attach.uploading ? 'Uploading image...' : ''}
+        {attach.uploading ? 'Uploading file...' : ''}
       </span>
     </>
   );

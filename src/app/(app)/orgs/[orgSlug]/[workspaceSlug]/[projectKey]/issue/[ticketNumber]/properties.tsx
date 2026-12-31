@@ -192,8 +192,8 @@ export function InlineDescription({ ticketId, title, description }: InlineEditor
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
   const ref = useRef<HTMLTextAreaElement>(null);
-  // Paste, drop and pick an image. It edits `value` like any other keystroke, so
-  // the image is Markdown in the draft and is saved by the same `updateIssue`.
+  // Paste, drop and pick a file. It edits `value` like any other keystroke, so
+  // the file is Markdown in the draft and is saved by the same `updateIssue`.
   const attach = useImageAttach({
     target: { ticketId },
     value,
@@ -286,7 +286,7 @@ export function InlineDescription({ ticketId, title, description }: InlineEditor
         }}
         {...attach.textareaProps}
         aria-label="Description"
-        placeholder="What needs to happen? Paste or drop an image to attach it."
+        placeholder="What needs to happen? Paste or drop an image or video to attach it."
       />
       <div className="flex items-center gap-2">
         {/* Saving mid-upload would store the `![uploading ...]` placeholder, so

@@ -74,6 +74,21 @@ check('javascript: urls are stripped', () => {
   assert.doesNotMatch(out, /javascript:/);
 });
 
+/* An attached video is a player; an address that only looks like one stays an image. */
+check('an attached video plays, and nothing else does', () => {
+  const id = '0f2a4c11-1111-4111-8111-111111111111';
+  const video = html(`Take a look:\n![reel.mp4](/api/attachments/${id}#video)`);
+  assert.match(video, new RegExp(`<video[^>]*src="/api/attachments/${id}#t=0.001"`));
+  assert.match(video, /<video[^>]*controls/);
+  assert.match(video, /<video[^>]*playsInline/i);
+  assert.match(video, new RegExp(`href="/api/attachments/${id}\\?download"`));
+  assert.doesNotMatch(video, /<img|<div[^>]*><video/);
+
+  const image = html(`![shot.png](/api/attachments/${id})`);
+  assert.match(image, new RegExp(`<img src="/api/attachments/${id}" alt="shot.png"/>`));
+  assert.doesNotMatch(html('![x](https://evil.example/a.mp4#video)'), /<video/);
+});
+
 check('http links survive', () => {
   assert.match(html('[docs](https://example.com/a)'), /href="https:\/\/example\.com\/a"/);
 });
