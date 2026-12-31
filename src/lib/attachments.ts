@@ -2,9 +2,8 @@
  * What an attachment is allowed to be, and how it is named in the bucket.
  *
  * Everything here is pure, and asserted by `scripts/check-bucket.ts`. It is also
- * the trust boundary: `accept="image/*"` on the file input is a convenience for
- * the file picker and nothing more, and a `POST` to `/api/attachments` never has
- * to have come from that input at all.
+ * the trust boundary: `accept` on the file input is a convenience for the file
+ * picker and nothing more, and an upload never has to have come from that input.
  *
  * NO `import 'server-only'`, and the second lib module without one (`result.ts` is
  * the other). The browser needs these rules too -- refusing a dropped PDF has to
@@ -15,8 +14,7 @@
  * and nothing here touches a credential, so there is nothing to leak by bundling
  * it. `bucket.ts` -- which does hold the credential -- keeps its guard.
  *
- * NO DATABASE AND NO BUCKET IMPORT, on purpose, and now doubly so: the cleanup
- * that needs both lives at its one call site, beside `deleteIssue`.
+ * NO DATABASE AND NO BUCKET IMPORT, on purpose: what needs both is `storage.ts`.
  */
 
 /**
@@ -30,15 +28,47 @@
  */
 export const IMAGE_MIME_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'] as const;
 
+/** MP4 and MOV from cameras and editors, WebM from browser screen recorders. */
+export const VIDEO_MIME_TYPES = ['video/mp4', 'video/quicktime', 'video/webm'] as const;
+
 export const MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024;
+/** Sent in one request with no resume, so past this a dropped connection costs too much. */
+export const MAX_VIDEO_BYTES = 1024 * 1024 * 1024;
+
+export function isVideo(type: string): boolean {
+  return (VIDEO_MIME_TYPES as readonly string[]).includes(type);
+}
+
+const TYPE_BY_EXTENSION: Record<string, string> = {
+  png: 'image/png',
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  gif: 'image/gif',
+  webp: 'image/webp',
+  mp4: 'video/mp4',
+  mov: 'video/quicktime',
+  webm: 'video/webm',
+};
+
+/**
+ * What a file is. The browser's word, or the name's when the browser has none:
+ * Windows and Linux often report nothing for a `.mov`. A type that WAS reported is
+ * never overruled, or an `.exe` renamed `.png` would become an image.
+ */
+export function mimeTypeOf(file: { name: string; type?: string }): string {
+  if (file.type) return file.type;
+  return TYPE_BY_EXTENSION[file.name.split('.').pop()?.toLowerCase() ?? ''] ?? '';
+}
 
 /** Closed literals, in one place, so a route and a check cannot drift apart. */
 export const ATTACHMENT_ERRORS = {
-  NO_FILE: 'Choose an image to attach.',
-  WRONG_TYPE: 'Only PNG, JPEG, GIF and WebP images can be attached.',
+  NO_FILE: 'Choose a file to attach.',
+  WRONG_TYPE:
+    'Only PNG, JPEG, GIF and WebP images, and MP4, MOV and WebM videos, can be attached.',
   TOO_LARGE: 'That image is larger than 10 MB.',
-  NOT_CONFIGURED: 'Image attachments are not configured on this server.',
-  FAILED: 'That image could not be uploaded. Try again.',
+  VIDEO_TOO_LARGE: 'That video is larger than 1 GB.',
+  NOT_CONFIGURED: 'Attachments are not configured on this server.',
+  FAILED: 'That file could not be uploaded. Try again.',
 } as const;
 
 /**
@@ -52,12 +82,16 @@ export const ATTACHMENT_ERRORS = {
  * never re-encoded, so a lying mime type buys the liar a file in a private
  * bucket. Magic-byte sniffing is the upgrade if that ever stops being true.
  *
- * The size is the file's OWN length, not a declared header, so it cannot be
- * understated. `size === 0` is refused: an empty image is a failed screenshot
- * capture, and storing it just makes a broken image in someone's description.
+ * For an image sent through this server the size is the file's OWN length. For a
+ * direct upload it is a claim, and `finishUpload` checks it against the bucket.
+ * `size === 0` is refused: an empty image is a failed screenshot capture, and
+ * storing it just makes a broken image in someone's description.
  */
 export function validateUpload(file: { type: string; size: number }): string | null {
   if (file.size === 0) return ATTACHMENT_ERRORS.NO_FILE;
+  if (isVideo(file.type)) {
+    return file.size > MAX_VIDEO_BYTES ? ATTACHMENT_ERRORS.VIDEO_TOO_LARGE : null;
+  }
   if (!(IMAGE_MIME_TYPES as readonly string[]).includes(file.type)) {
     return ATTACHMENT_ERRORS.WRONG_TYPE;
   }
@@ -74,7 +108,7 @@ export function validateUpload(file: { type: string; size: number }): string | n
  * name cannot start a hidden file or be `..`.
  *
  * The result is decoration: the key's uniqueness comes from the row's cuid, so a
- * name that sanitizes down to nothing is simply replaced with `image`.
+ * name that sanitizes down to nothing is simply replaced with `file`.
  */
 export function sanitizeFilename(name: string): string {
   const base = name.split(/[\\/]/).pop() ?? '';
@@ -82,7 +116,7 @@ export function sanitizeFilename(name: string): string {
     .replace(/[^A-Za-z0-9._-]+/g, '-')
     .replace(/^[.-]+/, '')
     .slice(0, 80);
-  return cleaned.length > 0 ? cleaned : 'image';
+  return cleaned.length > 0 ? cleaned : 'file';
 }
 
 /**
@@ -107,18 +141,37 @@ export function attachmentKey(
 }
 
 /* -------------------------------------------------------------------------- */
+/* In the Markdown                                                             */
+/* -------------------------------------------------------------------------- */
+
+/** On the end of a video's address, so the renderer draws a player, not an image. */
+const VIDEO_MARK = '#video';
+
+/** The Markdown that shows an attachment in a description, comment or document. */
+export function embed(file: { id: string; filename: string; mimeType: string }): string {
+  return `![${file.filename}](/api/attachments/${file.id}${isVideo(file.mimeType) ? VIDEO_MARK : ''})`;
+}
+
+/** The attachment id when an image address is one of our videos, else null. */
+export function videoIdOf(src: unknown): string | null {
+  if (typeof src !== 'string') return null;
+  return /^\/api\/attachments\/([0-9a-f-]{36})#video$/.exec(src)?.[1] ?? null;
+}
+
+/* -------------------------------------------------------------------------- */
 /* Saying no, in words                                                         */
 /* -------------------------------------------------------------------------- */
 
 /** Kept in one place: the sentence and the allowlist must not drift apart. */
-const ALLOWED_LABEL = 'PNG, JPEG, GIF and WebP';
-const LIMIT_LABEL = '10 MB';
+export const ALLOWED_LABEL =
+  'PNG, JPEG, GIF and WebP images up to 10 MB, and MP4, MOV and WebM videos up to 1 GB';
 
 /** One decimal, because "24.4 MB" answers "how far over?" and "24 MB" does not. */
-function formatBytes(size: number): string {
+export function formatBytes(size: number): string {
   if (size < 1024) return `${size} bytes`;
   if (size < 1024 * 1024) return `${Math.round(size / 1024)} KB`;
-  return `${(size / (1024 * 1024)).toFixed(1)} MB`;
+  if (size < 1024 * 1024 * 1024) return `${(size / (1024 * 1024)).toFixed(1)} MB`;
+  return `${(size / (1024 * 1024 * 1024)).toFixed(1)} GB`;
 }
 
 /** A pathological filename must not be able to push the layout around. */
@@ -145,18 +198,20 @@ export function rejectionMessage(
   if (rejected.length === 0) return null;
 
   if (rejected.length > 1) {
-    return `${rejected.length} files were not attached. ${ALLOWED_LABEL} images only, up to ${LIMIT_LABEL} each.`;
+    return `${rejected.length} files were not attached. You can attach ${ALLOWED_LABEL}.`;
   }
 
   const file = rejected[0];
   const name = trimName(file.name);
 
-  switch (validateUpload(file)) {
+  switch (validateUpload({ type: mimeTypeOf(file), size: file.size })) {
     case ATTACHMENT_ERRORS.TOO_LARGE:
-      return `“${name}” is ${formatBytes(file.size)}. Images must be ${LIMIT_LABEL} or smaller.`;
+      return `“${name}” is ${formatBytes(file.size)}. Images must be 10 MB or smaller.`;
+    case ATTACHMENT_ERRORS.VIDEO_TOO_LARGE:
+      return `“${name}” is ${formatBytes(file.size)}. Videos must be 1 GB or smaller.`;
     case ATTACHMENT_ERRORS.NO_FILE:
       return `“${name}” is empty, so there is nothing to attach.`;
     default:
-      return `“${name}” is not an image that can be attached. ${ALLOWED_LABEL} only, up to ${LIMIT_LABEL}.`;
+      return `“${name}” cannot be attached. You can attach ${ALLOWED_LABEL}.`;
   }
 }

@@ -20,6 +20,7 @@ import {
   type SessionUser,
 } from '@/lib/authz';
 import { ERRORS, fail, ok, type ActionResult } from '@/lib/result';
+import { emptyTrash } from '@/lib/storage';
 import {
   assignableRoleSchema,
   cuid,
@@ -525,6 +526,7 @@ export async function deleteOrganization(
       if (count === 0) return;
       await tx.user.deleteMany({ where: { id: { in: agents.map((agent) => agent.id) } } });
     });
+    await emptyTrash();
 
     revalidatePath('/', 'layout');
     revalidatePath(orgPath(ctx.org));

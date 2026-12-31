@@ -1,0 +1,391 @@
+/**
+ * Asserts that nobody can store more than they may, and that a deleted file is
+ * really deleted.
+ *
+ * Both fail silently. A limit that ten uploads started at once can walk past looks
+ * right every time one person tries it, and a file left behind in the bucket is
+ * seen by nobody but whoever pays for it.
+ *
+ * Needs a migrated database, because the lock and the trigger are the database's.
+ * The bucket is a small server started here, so no credential is needed. A database
+ * with uploads or deletions of its own under way is left alone: they would be
+ * "deleted" from the wrong bucket. Skipped then, and on CI a skip is a failure.
+ *
+ *   bun scripts/check-storage.ts
+ */
+import assert from 'node:assert/strict';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
+
+/** Declared locally, for the reason given in `check-email.ts`. */
+declare const Bun: {
+  plugin(plugin: {
+    name: string;
+    setup(build: {
+      module(
+        specifier: string,
+        callback: () => { exports: Record<string, unknown>; loader: 'object' },
+      ): void;
+    }): void;
+  }): void;
+};
+
+Bun.plugin({
+  name: 'stub-request-scope',
+  setup(build) {
+    const outside = () => assert.fail('no check here should touch a request');
+    build.module('server-only', () => ({ exports: {}, loader: 'object' }));
+    build.module('next/headers', () => ({
+      exports: { headers: async () => new Headers(), cookies: outside },
+      loader: 'object',
+    }));
+    build.module('next/cache', () => ({
+      exports: { revalidatePath: () => undefined },
+      loader: 'object',
+    }));
+  },
+});
+
+const MB = 1024 * 1024;
+const GB = 1024 * MB;
+
+let passed = 0;
+async function check(label: string, run: () => void | Promise<void>): Promise<void> {
+  try {
+    await run();
+    passed += 1;
+  } catch (error) {
+    console.error(`FAIL  ${label}`);
+    throw error;
+  }
+}
+
+/* -------------------------------------------------------------------------- */
+/* The limit, as a setting                                                     */
+/* -------------------------------------------------------------------------- */
+
+const storage = await import('../src/lib/storage.ts');
+const { StorageFullError, reserveUpload, storageLimit, storageUsed } = storage;
+
+await check('the limit is 10 GB unless it is set, and a typo does not take it off', () => {
+  const log = console.error;
+  console.error = () => undefined;
+  try {
+    for (const [set, bytes] of [
+      ['', 10 * GB],
+      ['2.5', 2.5 * GB],
+      ['0', null],
+      ['ten', 10 * GB],
+      ['-1', 10 * GB],
+    ] as const) {
+      process.env.STORAGE_LIMIT_GB = set;
+      assert.equal(storageLimit(), bytes, `STORAGE_LIMIT_GB=${set}`);
+    }
+  } finally {
+    delete process.env.STORAGE_LIMIT_GB;
+    console.error = log;
+  }
+});
+
+/* -------------------------------------------------------------------------- */
+/* Against a database and a bucket -- skipped without the database             */
+/* -------------------------------------------------------------------------- */
+
+async function databaseChecks(): Promise<boolean> {
+  if (!process.env.DATABASE_URL) return false;
+  const { prisma } = await import('../src/lib/db.ts');
+  const busy = await Promise.all([
+    prisma.deletedFile.count(),
+    prisma.attachment.count({ where: { uploadExpiresAt: { not: null } } }),
+  ]).catch(() => null);
+  if (!busy || busy.some((rows) => rows > 0)) {
+    await prisma.$disconnect();
+    return false;
+  }
+
+  const { deleteAttachment, finishUpload, startUpload } = await import(
+    '../src/app/(app)/attachment-actions.ts'
+  );
+  const { runAs } = await import('../src/lib/session.ts');
+
+  /* The bucket: what is in it, and whether it is answering. */
+  const objects = new Map<string, { size: number; type: string }>();
+  let down = false;
+  const bucket = createServer((request, response) => {
+    const key = decodeURIComponent(new URL(request.url ?? '/', 'http://x').pathname).slice('/files/'.length);
+    const object = objects.get(key);
+    if (down) response.writeHead(503);
+    else if (request.method === 'DELETE') {
+      objects.delete(key);
+      response.writeHead(204);
+    } else if (object) {
+      response.writeHead(200, { 'content-length': object.size, 'content-type': object.type });
+    } else response.writeHead(404);
+    response.end();
+  });
+  await new Promise<void>((resolve) => bucket.listen(0, '127.0.0.1', resolve));
+  Object.assign(process.env, {
+    S3_ENDPOINT: `http://127.0.0.1:${(bucket.address() as AddressInfo).port}`,
+    S3_BUCKET: 'files',
+    S3_ACCESS_KEY_ID: 'check',
+    S3_SECRET_ACCESS_KEY: 'check',
+  });
+
+  const run = `check-storage-${Date.now()}`;
+  const person = (name: string, agentOwnerId?: string) =>
+    prisma.user.create({
+      data: { name, email: `${run}-${name}@example.com`, emailVerified: new Date(), agentOwnerId },
+    });
+  type Account = { id: string; email: string; name: string; agentOwnerId: string | null };
+  const as = async <T>({ id, email, name, agentOwnerId }: Account, call: () => Promise<T>) => {
+    const user = { id, email, name, agentOwnerId };
+    const session = { sessionId: 'check', expiresAt: new Date(Date.now() + 60_000), user };
+    return (await runAs(session, call)).output;
+  };
+
+  try {
+    const [ada, bob] = await Promise.all([person('ada'), person('bob')]);
+    const robot = await person('robot', ada.id);
+    const org = await prisma.organization.create({
+      data: {
+        name: run,
+        slug: run,
+        memberships: {
+          create: [
+            { userId: ada.id, role: 'OWNER' },
+            { userId: bob.id, role: 'MEMBER' },
+            { userId: robot.id, role: 'MEMBER' },
+          ],
+        },
+        workspaces: { create: { name: 'Main', slug: 'main' } },
+      },
+      include: { workspaces: true },
+    });
+    const project = (key: string) =>
+      prisma.project.create({
+        data: { name: key, key, organizationId: org.id, workspaceId: org.workspaces[0].id },
+      });
+    const main = await project('MAIN');
+    const state = await prisma.workflowState.create({
+      data: { projectId: main.id, name: 'Todo', type: 'UNSTARTED', color: 'neutral', position: 1 },
+    });
+    let number = 0;
+    const issue = () =>
+      prisma.ticket.create({
+        data: {
+          projectId: main.id,
+          stateId: state.id,
+          number: (number += 1),
+          title: 'Issue',
+          position: number,
+          createdById: ada.id,
+        },
+      });
+
+    /** A file that is already there, and counted. */
+    const store = async (
+      size: number,
+      options: { by?: string; ticketId?: string; projectId?: string } = {},
+    ) => {
+      const reserved = await reserveUpload({
+        accountId: options.by === bob.id ? bob.id : ada.id,
+        uploadedById: options.by ?? ada.id,
+        projectId: options.projectId ?? main.id,
+        ticketId: options.ticketId ?? null,
+        filename: 'clip.mp4',
+        mimeType: 'video/mp4',
+        size,
+      });
+      assert.ok(await storage.completeUpload(reserved.id));
+      objects.set(reserved.key, { size, type: 'video/mp4' });
+      return reserved;
+    };
+    const empty = async () => {
+      await prisma.attachment.deleteMany({ where: { projectId: main.id } });
+      await prisma.deletedFile.deleteMany();
+      objects.clear();
+    };
+
+    /* -- the limit ---------------------------------------------------------- */
+
+    await check('uploads started at once cannot pass the limit together', async () => {
+      process.env.STORAGE_LIMIT_GB = '1';
+      const tries = await Promise.allSettled(
+        Array.from({ length: 12 }, () =>
+          reserveUpload({
+            accountId: ada.id,
+            uploadedById: ada.id,
+            projectId: main.id,
+            ticketId: null,
+            filename: 'clip.mp4',
+            mimeType: 'video/mp4',
+            size: 300 * MB,
+          }),
+        ),
+      );
+      const refused = tries.flatMap((one) => (one.status === 'rejected' ? [one.reason] : []));
+      assert.equal(tries.length - refused.length, 3);
+      for (const reason of refused) assert.ok(reason instanceof StorageFullError, String(reason));
+      assert.match(refused[0].message, /300\.0 MB.*900\.0 MB of your 1\.0 GB/);
+      assert.equal(await storageUsed(ada.id), 900 * MB);
+      delete process.env.STORAGE_LIMIT_GB;
+      await empty();
+    });
+
+    await check('ten full gigabytes add up, and the byte after them does not fit', async () => {
+      for (let i = 0; i < 10; i += 1) await store(GB);
+      assert.equal(await storageUsed(ada.id), 10 * GB);
+      await assert.rejects(store(1), StorageFullError);
+      // Somebody else's storage is their own.
+      await store(1, { by: bob.id });
+      await empty();
+    });
+
+    await check('what an agent uploads counts against its owner', async () => {
+      const { upload, error } = await as(robot, () =>
+        startUpload({ projectId: main.id, name: 'reel v3.mp4', type: '', size: 5 * MB }),
+      );
+      assert.equal(error, null);
+      assert.equal(upload?.mimeType, 'video/mp4');
+      assert.equal(upload?.filename, 'reel-v3.mp4');
+      assert.equal(await storageUsed(ada.id), 5 * MB);
+      assert.equal(await storageUsed(robot.id), 5 * MB);
+      assert.equal(await storageUsed(bob.id), 0);
+      await empty();
+    });
+
+    await check('an upload nobody finished stops counting, and is forgotten', async () => {
+      const file = await store(MB);
+      await prisma.attachment.update({
+        where: { id: file.id },
+        data: { uploadExpiresAt: new Date(Date.now() - 1000) },
+      });
+      assert.equal(await storageUsed(ada.id), 0);
+      assert.equal(await storage.completeUpload(file.id), false);
+      await storage.sweepStorage();
+      assert.equal(await prisma.attachment.count({ where: { id: file.id } }), 0);
+      assert.equal(objects.size, 0);
+      await empty();
+    });
+
+    /* -- finishing ---------------------------------------------------------- */
+
+    const begin = async (size: number) => {
+      const { upload } = await as(robot, () =>
+        startUpload({ projectId: main.id, name: 'clip.mp4', type: 'video/mp4', size }),
+      );
+      assert.ok(upload);
+      const { key } = await prisma.attachment.findUniqueOrThrow({ where: { id: upload.id } });
+      return { id: upload.id, key };
+    };
+    const finish = (id: string, who = robot) => as(who, () => finishUpload(id));
+
+    await check('only what was announced can be finished, by whoever announced it', async () => {
+      const { id, key } = await begin(50);
+      assert.match((await finish(id)).error ?? '', /has not arrived/);
+      objects.set(key, { size: 50, type: 'video/mp4' });
+      assert.match((await finish(id, ada)).error ?? '', /only they can finish/);
+
+      down = true;
+      assert.match((await finish(id)).error ?? '', /did not answer/);
+      down = false;
+
+      const done = await finish(id);
+      assert.deepEqual(done.file, {
+        id,
+        filename: 'clip.mp4',
+        markdown: `![clip.mp4](/api/attachments/${id}#video)`,
+        first: true,
+      });
+      assert.equal((await finish(id)).file?.first, false);
+      await empty();
+    });
+
+    await check('a bigger file than was announced is thrown away', async () => {
+      const { id, key } = await begin(50);
+      objects.set(key, { size: 5000, type: 'video/mp4' });
+      assert.match((await finish(id)).error ?? '', /not the one that was announced/);
+      assert.equal(objects.size, 0);
+      assert.equal(await storageUsed(ada.id), 0);
+      await empty();
+    });
+
+    /* -- deleting ----------------------------------------------------------- */
+
+    await check('deleting one file takes it out of the bucket and gives the space back', async () => {
+      const file = await store(MB, { by: robot.id });
+      const refused = await as(bob, () => deleteAttachment(file.id));
+      assert.equal(refused.ok, false);
+      assert.equal(objects.size, 1);
+
+      const deleted = await as(ada, () => deleteAttachment(file.id));
+      assert.equal(deleted.ok, true);
+      assert.equal(objects.size, 0);
+      assert.equal(await storageUsed(ada.id), 0);
+      await empty();
+    });
+
+    await check('deleting an issue or a project takes its files along', async () => {
+      const ticket = await issue();
+      const other = await project('OTHER');
+      await store(MB, { ticketId: ticket.id });
+      await store(MB, { projectId: other.id });
+      const kept = await store(MB);
+
+      await prisma.ticket.delete({ where: { id: ticket.id } });
+      await prisma.project.delete({ where: { id: other.id } });
+      await storage.emptyTrash();
+      assert.deepEqual([...objects.keys()], [kept.key]);
+      await empty();
+    });
+
+    await check('a bucket that is down gets the file deleted later', async () => {
+      const file = await store(MB);
+      const log = console.error;
+      console.error = () => undefined;
+      down = true;
+      await storage.discardAttachment(file.id);
+      down = false;
+      console.error = log;
+      assert.equal(objects.size, 1);
+      const waiting = await prisma.deletedFile.findUniqueOrThrow({ where: { key: file.key } });
+      assert.ok(waiting.dueAt > new Date());
+
+      await prisma.deletedFile.update({ where: { key: file.key }, data: { dueAt: new Date() } });
+      await storage.sweepStorage();
+      assert.equal(objects.size, 0);
+      await empty();
+    });
+
+    await check('a file put back through an old upload link is deleted again', async () => {
+      const file = await store(MB);
+      await storage.discardAttachment(file.id);
+      const waiting = await prisma.deletedFile.findUniqueOrThrow({ where: { key: file.key } });
+      assert.equal(waiting.dueAt.getTime(), waiting.settlesAt.getTime());
+      assert.ok(waiting.settlesAt.getTime() > Date.now() + storage.UPLOAD_LINK_SECONDS * 1000);
+
+      objects.set(file.key, { size: MB, type: 'video/mp4' });
+      const past = new Date(Date.now() - 1000);
+      await prisma.deletedFile.update({ where: { key: file.key }, data: { dueAt: past, settlesAt: past } });
+      await storage.sweepStorage();
+      assert.equal(objects.size, 0);
+      assert.equal(await prisma.deletedFile.count({ where: { key: file.key } }), 0);
+    });
+  } finally {
+    await prisma.organization.deleteMany({ where: { slug: run } });
+    await prisma.user.deleteMany({ where: { email: { startsWith: `${run}-robot` } } });
+    await prisma.user.deleteMany({ where: { email: { startsWith: run } } });
+    // Whatever is on the list came from here: it was empty.
+    await prisma.deletedFile.deleteMany();
+    await prisma.$disconnect();
+    bucket.close();
+  }
+  return true;
+}
+
+if (await databaseChecks()) {
+  console.log(`check-storage: ${passed} checks passed`);
+} else {
+  console.log(`check-storage: ${passed} checks passed, the rest SKIPPED (no idle, migrated database)`);
+  if (process.env.CI) process.exit(1);
+}

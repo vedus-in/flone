@@ -827,9 +827,10 @@ model Document {
   @@index([parentId])
 }
 
-/// An image uploaded inside a project and referenced from Markdown as
+/// An image or a video uploaded inside a project and referenced from Markdown as
 /// `![alt](/api/attachments/<id>)` -- in an issue description, a comment, or a
-/// recurring-ticket template.
+/// recurring-ticket template. A video's address ends in `#video`, which is how the
+/// renderer knows to draw a player (see `embed` in `src/lib/attachments.ts`).
 ///
 /// THE PROJECT OWNS IT, NOT THE ISSUE, and `ticketId` is nullable for one
 /// unavoidable reason: an image can be pasted into a body that has no row yet.
@@ -859,26 +860,25 @@ model Document {
 /// means someone's screenshot vanishes because they edited a sentence.
 ///
 /// Both foreign keys cascade, so the rows go with the issue or with the project.
-/// The bucket objects do not -- nothing in Postgres can reach a bucket -- and are
-/// deleted best-effort by `purgeTicketAttachments` on the issue delete path. An
-/// orphaned object costs $0.015/GB-month and is logged; a delete that fails
-/// because the bucket is down must not be a delete that fails.
+/// THE BUCKET OBJECT FOLLOWS, whichever way the row went: a trigger writes its key
+/// to `DeletedFile` in the same transaction, and `emptyTrash` deletes it.
 ///
-/// A row with a null `ticketId` is an upload from a compose surface, and it stays
-/// null: nothing adopts it when the issue is created, because adoption would mean
-/// parsing the description to find which ids it names, and that parser is exactly
-/// what the paragraph above refuses to write. The cost is that abandoning a
-/// half-written issue leaves its objects behind -- the same accepted orphan class
-/// as a project delete, and cheaper than a parser that can destroy a file.
+/// A row with a null `ticketId` is an upload from a compose surface. The new-issue
+/// dialog sends the ids it uploaded along with the issue, and `createIssue` fills
+/// the column in, so those files go when the issue does. Nothing parses a
+/// description to work that out. An abandoned dialog, a document and a template
+/// leave it null; those files are listed on their owner's Account page.
+///
+/// EVERY ROW COUNTS AGAINST A PERSON'S STORAGE: the uploader, or the person the
+/// uploading agent works for. See `src/lib/storage.ts`.
 ///
 /// `uploadedById` is Restrict for the same reason `Comment.authorId` is: this is
 /// authored content, and a user with content must not be hard-deletable.
 model Attachment {
   /// NO `@default(cuid())`, and the only id in this schema without one. Prisma's
   /// cuid default is generated inside the query engine, so it does not exist until
-  /// the row does -- and the object key embeds the id, while the OBJECT is written
-  /// before the row (a failed upload must not leave a row pointing at nothing).
-  /// The upload route therefore mints a `randomUUID()` and passes it explicitly.
+  /// the row does -- and `key`, which is written with the row, embeds the id.
+  /// `reserveUpload` therefore mints a `randomUUID()` and passes it explicitly.
   id           String   @id
   /// The owner, and always known: every compose surface belongs to a project even
   /// when it has no issue yet.
@@ -901,17 +901,42 @@ model Attachment {
   /// As the browser reported it, sanitized. Display and alt text only -- it is
   /// never used to open, route to, or serve anything.
   filename     String
-  /// Constrained to the image allowlist in `src/lib/attachments.ts` at upload
-  /// time. Stored because it is what the object was written with.
+  /// Constrained to the allowlist in `src/lib/attachments.ts` at upload time.
+  /// Stored because it is what the object was written with.
   mimeType     String
+  /// Bytes. The largest file allowed is 1 GB, which leaves room in an `Int`.
   size         Int
   uploadedById String
   uploadedBy   User     @relation(fields: [uploadedById], references: [id], onDelete: Restrict)
   createdAt    DateTime @default(now())
+  /// Null once the file is in the bucket, which is what every reader wants. Until
+  /// then the row only holds its space, and stops holding it at this time.
+  uploadExpiresAt DateTime?
 
   /// `ticketId` is the purge query on issue delete; `projectId` is walked by the
   /// authorization lookup and by its own cascade. Serving is a lookup by primary
-  /// key and needs neither.
+  /// key and needs neither. `uploadedById` adds up a person's storage, and
+  /// `uploadExpiresAt` is what the scheduler looks for once a minute.
   @@index([ticketId])
   @@index([projectId])
+  @@index([uploadedById])
+  @@index([uploadExpiresAt])
+}
+
+/// A file whose `Attachment` row is gone, waiting to be deleted from the bucket.
+///
+/// WRITTEN BY A TRIGGER, not by this app: `Attachment_note_deleted_file` in the
+/// migration that made this table. Most attachment rows are deleted by a cascade,
+/// where no code runs, so the database is the only place that sees all of them.
+/// Read by `emptyTrash` in `src/lib/storage.ts`.
+model DeletedFile {
+  /// The bucket object key.
+  key       String   @id
+  /// When to try next.
+  dueAt     DateTime
+  /// Kept until then even when the delete worked: a signed upload link may still
+  /// be alive, and could put the file back.
+  settlesAt DateTime
+
+  @@index([dueAt])
 }

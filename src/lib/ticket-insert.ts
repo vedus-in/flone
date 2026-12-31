@@ -87,14 +87,14 @@ export async function nextPosition(
 }
 
 /**
- * Create the ticket and return the number it was given.
+ * Create the ticket and return its id and the number it was given.
  *
  * `number = max + 1` inside a transaction, up to 3 attempts (SPEC 7.5), keyed to
  * the project rather than the board. Two people filing at the same instant both
  * read the same max; the loser loses on the `(projectId, number)` unique index
  * and retries, which is why the retry must not swallow any other conflict.
  */
-export async function insertTicket(input: InsertTicketInput): Promise<{ number: number }> {
+export async function insertTicket(input: InsertTicketInput): Promise<{ id: string; number: number }> {
   const stamps = stampsFor(input.state.type, { startedAt: null, completedAt: null });
   const labelIds = input.labelIds ?? [];
 
@@ -128,7 +128,7 @@ export async function insertTicket(input: InsertTicketInput): Promise<{ number: 
             createdById: input.createdById,
             ...(input.focus ? { challengePicks: { create: { userId: input.createdById } } } : {}),
           },
-          select: { number: true },
+          select: { id: true, number: true },
         });
       });
     } catch (e) {

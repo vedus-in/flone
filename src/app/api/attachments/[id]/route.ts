@@ -7,14 +7,15 @@ import {
   isNextControlFlowError,
   requireAttachment,
 } from '@/lib/authz';
+import { isVideo } from '@/lib/attachments';
 import { objectUrl } from '@/lib/bucket';
 
 /**
  * Serve one attachment: `GET /api/attachments/<id>`.
  *
- * This is the `src` of every `<img>` a description or comment renders, and it is
- * a REDIRECT, not a proxy. The response is a 302 to a presigned bucket URL that
- * expires in five minutes, so the image bytes travel from the bucket to the
+ * This is the `src` of every `<img>` and `<video>` a description or comment
+ * renders, and it is a REDIRECT, not a proxy. The response is a 302 to a presigned
+ * bucket URL that soon expires, so the file's bytes travel from the bucket to the
  * browser and never through this process -- bucket egress is free where service
  * egress is billed, and a 10 MB screenshot does not occupy a server connection
  * for the length of someone's hotel wifi.
@@ -24,11 +25,11 @@ import { objectUrl } from '@/lib/bucket';
  *   1. THE PAGE CSP MUST ALLOW THE BUCKET ORIGIN. A CSP fetch directive is
  *      re-checked on every redirect hop, so `img-src 'self'` alone blocks the
  *      bucket even though the browser only ever asked this origin for the image.
- *      `next.config.ts` adds `S3_ENDPOINT` to `img-src` for exactly this reason,
- *      AT BUILD TIME -- see the warning there before debugging a blocked image.
+ *      `next.config.ts` adds `S3_ENDPOINT` to `img-src` and `media-src` for
+ *      exactly this reason, AT BUILD TIME -- see the warning there before debugging a blocked image.
  *
  *   2. THE REDIRECT ITSELF MUST NOT BE CACHED. `private, no-store` is what keeps
- *      a five-minute credential out of the disk cache and out of any shared cache
+ *      a short-lived credential out of the disk cache and out of any shared cache
  *      in front of the app, and it is what makes revoked access take effect on the
  *      next request rather than whenever a cached 302 happens to expire.
  *
@@ -47,7 +48,11 @@ import { objectUrl } from '@/lib/bucket';
  * lookup is narrow and is checked SECOND, after the membership walk has already
  * failed: an attachment is servable this way only while a document in its own
  * project both carries a `shareToken` and names this id in its body. Revoking the
- * share closes the image in the same query, with nothing else to remember.
+ * share closes the image in the same query, with nothing else to remember. A video
+ * is never served this way.
+ *
+ * `?download` saves the file instead of opening it, which is the way out for a
+ * video this browser cannot play.
  */
 
 export const runtime = 'nodejs';
@@ -55,6 +60,13 @@ export const dynamic = 'force-dynamic';
 
 /** Five minutes: long enough for a slow connection, short enough to be a leak. */
 const URL_TTL_SECONDS = 5 * 60;
+
+/**
+ * An hour for a video. A browser fetches one in pieces for as long as it plays,
+ * and again at every jump, all from the address it was first sent to. `VideoPlayer`
+ * asks for a new one when it runs out.
+ */
+const VIDEO_URL_TTL_SECONDS = 60 * 60;
 
 /**
  * `private, no-store` on the redirect. Nothing stops the browser caching the
@@ -70,7 +82,7 @@ const NO_STORE = { 'Cache-Control': 'private, no-store' } as const;
 const idSchema = z.string().uuid();
 
 export async function GET(
-  _request: Request,
+  request: Request,
   { params }: { params: Promise<{ id: string }> },
 ): Promise<Response> {
   const { id } = await params;
@@ -81,17 +93,23 @@ export async function GET(
   }
 
   /** The 302 both paths below answer with, once a key has been proved. */
-  const serve = (key: string): Response =>
+  const serve = (key: string, seconds = URL_TTL_SECONDS, downloadAs?: string): Response =>
     // Hand-built rather than `Response.redirect`, which accepts no headers and so
     // cannot carry the `no-store` that keeps the signed URL out of caches.
     new Response(null, {
       status: 302,
-      headers: { ...NO_STORE, Location: objectUrl(key, URL_TTL_SECONDS) },
+      headers: { ...NO_STORE, Location: objectUrl(key, seconds, downloadAs) },
     });
 
   try {
-    const ctx = await requireAttachment(id);
-    return serve(ctx.attachment.key);
+    const { attachment } = await requireAttachment(id);
+    // Announced but not uploaded yet: there is nothing to show.
+    if (attachment.uploadExpiresAt) return new Response(null, { status: 404, headers: NO_STORE });
+    return serve(
+      attachment.key,
+      isVideo(attachment.mimeType) ? VIDEO_URL_TTL_SECONDS : URL_TTL_SECONDS,
+      new URL(request.url).searchParams.has('download') ? attachment.filename : undefined,
+    );
   } catch (e) {
     if (isNextControlFlowError(e)) throw e;
 

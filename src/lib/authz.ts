@@ -94,12 +94,18 @@ export type CommentRef = { id: string; ticketId: string; authorId: string; body:
 export type AttachmentRef = {
   id: string;
   projectId: string;
-  /** Null when the image was pasted into a body that had no row yet. */
+  /** Null when the file was attached to a body that had no row yet. */
   ticketId: string | null;
   /** Bucket object key. Never rendered, never logged. */
   key: string;
   filename: string;
   mimeType: string;
+  size: number;
+  uploadedById: string;
+  /** Who uploaded it, and the person they work for when that is an agent. */
+  uploadedBy: { name: string; agentOwnerId: string | null };
+  /** Null once the file has arrived. Set, there may be nothing to serve yet. */
+  uploadExpiresAt: Date | null;
 };
 export type DocumentRef = {
   id: string;
@@ -405,6 +411,10 @@ function toAttachmentCtx(user: SessionUser, row: AttachmentRow): AttachmentCtx {
       key: row.key,
       filename: row.filename,
       mimeType: row.mimeType,
+      size: row.size,
+      uploadedById: row.uploadedById,
+      uploadedBy: row.uploadedBy,
+      uploadExpiresAt: row.uploadExpiresAt,
     },
   };
 }
@@ -757,7 +767,7 @@ export async function requireComment(commentId: string): Promise<CommentCtx> {
 }
 
 /**
- * An image attachment, for `GET /api/attachments/[id]`.
+ * An attachment, to serve it, finish uploading it or delete it.
  *
  * The walk is the whole authorization for serving a private object: attachment ->
  * project -> organization, with the membership predicate in the SAME query. A
@@ -786,6 +796,10 @@ export async function requireAttachment(attachmentId: string): Promise<Attachmen
       key: true,
       filename: true,
       mimeType: true,
+      size: true,
+      uploadedById: true,
+      uploadedBy: { select: { name: true, agentOwnerId: true } },
+      uploadExpiresAt: true,
       project: { select: projectSelect(user.id) },
     },
   });
@@ -893,12 +907,18 @@ export async function findSharedDocument(token: string): Promise<SharedDocument 
  * too GENEROUS in one direction -- an id written in a shared document but not
  * rendered as an image -- and writing an attachment id into a page you are
  * publishing is indistinguishable from publishing it.
+ *
+ * IMAGES ONLY. A video stays behind sign-in even in a published document: what
+ * people upload here is unreleased footage, and publishing a page of text is not
+ * a decision to release it. The player says to sign in instead.
  */
 export async function findPublicAttachment(attachmentId: string): Promise<{ key: string } | null> {
   if (attachmentId.length === 0) return null;
   return prisma.attachment.findFirst({
     where: {
       id: attachmentId,
+      mimeType: { startsWith: 'image/' },
+      uploadExpiresAt: null,
       project: {
         documents: {
           some: {
