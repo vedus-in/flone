@@ -31,7 +31,6 @@ import {
   validateUpload,
 } from '@/lib/attachments';
 import { bucketConfig, statObject, uploadUrl } from '@/lib/bucket';
-import { prisma } from '@/lib/db';
 import { LIMITS, consume, uploadUserKey } from '@/lib/rate-limit';
 import { ERRORS, fail, ok, type ActionResult } from '@/lib/result';
 import {
@@ -148,7 +147,7 @@ export async function finishUpload(
       return fail(`${attachment.uploadedBy.name} started this upload, so only they can finish it.`);
     }
 
-    const first = attachment.uploadExpiresAt !== null;
+    let first = attachment.uploadExpiresAt !== null;
     if (first) {
       const stored = await statObject(attachment.key).catch(() => {
         console.error('[attachments] bucket_not_answering');
@@ -160,7 +159,12 @@ export async function finishUpload(
         await discardAttachment(attachment.id);
         return fail(WRONG_FILE);
       }
-      if (!(await completeUpload(attachment.id))) return fail(EXPIRED);
+      if (!(await completeUpload(attachment.id, accountOf(user)))) {
+        // Another call may have finished it while this one was asking the bucket.
+        const again = await requireAttachment(attachment.id);
+        if (again.attachment.uploadExpiresAt !== null) return fail(EXPIRED);
+        first = false;
+      }
       revalidatePath('/account');
     }
 
@@ -193,16 +197,12 @@ export async function deleteAttachment(id: string): Promise<ActionResult> {
     if (ctx.attachment.uploadedBy.agentOwnerId !== user.id) {
       requireAuthorOrRole(ctx, ctx.attachment.uploadedById, 'ADMIN');
     }
+    const { ticketId } = ctx.attachment;
+    const page = ticketId ? await requireTicket(ticketId) : null;
     await discardAttachment(ctx.attachment.id);
 
     revalidatePath('/account');
-    if (ctx.attachment.ticketId) {
-      const ticket = await prisma.ticket.findFirst({
-        where: { id: ctx.attachment.ticketId, projectId: ctx.project.id },
-        select: { number: true },
-      });
-      if (ticket) revalidatePath(ticketPath(ctx.org, ctx.project, ticket.number));
-    }
+    if (page) revalidatePath(ticketPath(page.org, page.project, page.ticket.number));
     return ok('File deleted.');
   });
 }

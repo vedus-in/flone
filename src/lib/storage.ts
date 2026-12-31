@@ -79,6 +79,16 @@ export class StorageFullError extends Error {
   }
 }
 
+/**
+ * One change at a time to what counts against a person.
+ *
+ * NO KEY UPDATE, so that only uploads wait for each other: writing a comment needs
+ * a share of the same row to prove its author exists.
+ */
+async function lockAccount(tx: Prisma.TransactionClient, accountId: string): Promise<void> {
+  await tx.$executeRaw`SELECT id FROM "User" WHERE id = ${accountId} FOR NO KEY UPDATE`;
+}
+
 /** Takes the space for one upload, or throws `StorageFullError`. */
 export async function reserveUpload(input: {
   accountId: string;
@@ -96,9 +106,7 @@ export async function reserveUpload(input: {
   const limit = storageLimit();
 
   await prisma.$transaction(async (tx) => {
-    // NO KEY UPDATE, so that only uploads wait for each other: writing a comment
-    // needs a share of the same row to prove its author exists.
-    await tx.$executeRaw`SELECT id FROM "User" WHERE id = ${accountId} FOR NO KEY UPDATE`;
+    await lockAccount(tx, accountId);
     if (limit !== null) {
       const used = await storageUsed(accountId, tx);
       if (used + file.size > limit) throw new StorageFullError(used, limit, file.size);
@@ -112,13 +120,22 @@ export async function reserveUpload(input: {
   return { id, key };
 }
 
-/** Marks an upload as arrived. False when it expired first and its space is gone. */
-export async function completeUpload(id: string): Promise<boolean> {
-  const { count } = await prisma.attachment.updateMany({
-    where: { id, uploadExpiresAt: { gt: new Date() } },
-    data: { uploadExpiresAt: null },
+/**
+ * Marks an upload as arrived. False when it was already marked, or expired first
+ * and its space is gone.
+ *
+ * Under the lock, and the time is read once it is held: an upload being reserved
+ * at the same moment may have just counted this one as expired.
+ */
+export async function completeUpload(id: string, accountId: string): Promise<boolean> {
+  return prisma.$transaction(async (tx) => {
+    await lockAccount(tx, accountId);
+    const { count } = await tx.attachment.updateMany({
+      where: { id, uploadExpiresAt: { gt: new Date() } },
+      data: { uploadExpiresAt: null },
+    });
+    return count === 1;
   });
-  return count === 1;
 }
 
 /** Deletes a file's row, and then the file. */

@@ -129,7 +129,7 @@ export async function POST(request: Request): Promise<Response> {
 
     try {
       await putObject(key, await file.arrayBuffer(), file.type);
-      if (!(await completeUpload(id))) throw new Error('upload_expired');
+      if (!(await completeUpload(id, accountOf(user)))) throw new Error('upload_expired');
     } catch (e) {
       await discardAttachment(id);
       throw e;
