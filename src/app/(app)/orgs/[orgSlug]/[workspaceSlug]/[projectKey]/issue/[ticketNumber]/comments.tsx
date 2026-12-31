@@ -483,7 +483,7 @@ type CommentThreadProps = {
 
 /**
  * Linear's activity column: system events as one quiet line each, comments as
- * cards, all in time order, and the comment box at the foot.
+ * cards. Newest first, so the comment box sits on top, where a new comment lands.
  */
 export function CommentThread({
   ticketId,
@@ -533,32 +533,13 @@ export function CommentThread({
                 : a.at > b.at
                   ? 1
                   : 0,
-        ),
+        )
+        .reverse(),
     [comments, events],
   );
 
   return (
     <div className="flex flex-col gap-4">
-      {timeline.length > 0 ? (
-        <ol className="flex flex-col gap-3">
-          {timeline.map((entry) =>
-            entry.kind === 'event' ? (
-              <li key={entry.event.id} className="flex min-h-6 items-center gap-2 ps-[17px] text-xs text-tertiary">
-                <span className="grid size-[18px] shrink-0 place-items-center">{entry.event.icon}</span>
-                <span className="min-w-0">{entry.event.content}</span>
-              </li>
-            ) : (
-              <CommentRow
-                key={entry.comment.id}
-                comment={entry.comment}
-                members={members}
-                ticketId={ticketId}
-              />
-            ),
-          )}
-        </ol>
-      ) : null}
-
       <form
         ref={formRef}
         action={action}
@@ -602,6 +583,26 @@ export function CommentThread({
           </div>
         ) : null}
       </form>
+
+      {timeline.length > 0 ? (
+        <ol className="flex flex-col gap-3">
+          {timeline.map((entry) =>
+            entry.kind === 'event' ? (
+              <li key={entry.event.id} className="flex min-h-6 items-center gap-2 ps-[17px] text-xs text-tertiary">
+                <span className="grid size-[18px] shrink-0 place-items-center">{entry.event.icon}</span>
+                <span className="min-w-0">{entry.event.content}</span>
+              </li>
+            ) : (
+              <CommentRow
+                key={entry.comment.id}
+                comment={entry.comment}
+                members={members}
+                ticketId={ticketId}
+              />
+            ),
+          )}
+        </ol>
+      ) : null}
     </div>
   );
 }
