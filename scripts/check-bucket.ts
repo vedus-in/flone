@@ -60,14 +60,18 @@ Bun.plugin({
   },
 });
 
-const { presign } = await import('../src/lib/bucket.ts');
+const { objectUrl, presign, uploadUrl } = await import('../src/lib/bucket.ts');
 const {
   ATTACHMENT_ERRORS,
   MAX_ATTACHMENT_BYTES,
+  MAX_VIDEO_BYTES,
   attachmentKey,
+  embed,
+  mimeTypeOf,
   sanitizeFilename,
   rejectionMessage,
   validateUpload,
+  videoIdOf,
 } = await import('../src/lib/attachments.ts');
 
 let passed = 0;
@@ -163,6 +167,37 @@ check('a space in a key is encoded without eating the slashes', () => {
   assert.ok(url.includes('/attachments/t1/id-my%20shot.png'), url);
 });
 
+/** The names are fixed by the signature, so nobody can add or change one later. */
+check('a query already on the address is signed with the rest', () => {
+  const at = new Date('2013-05-24T00:00:00Z');
+  const url = 'https://examplebucket.s3.amazonaws.com/test.txt';
+  const named = presign(AWS_EXAMPLE, 'GET', `${url}?response-content-disposition=a%20b`, 60, {}, at);
+  assert.equal(new URL(named).searchParams.get('response-content-disposition'), 'a b');
+  const signature = (signed: string) => new URL(signed).searchParams.get('X-Amz-Signature');
+  assert.notEqual(signature(named), signature(presign(AWS_EXAMPLE, 'GET', url, 60, {}, at)));
+});
+
+check('an upload link is for one type and one size', () => {
+  const saved = { ...process.env };
+  Object.assign(process.env, {
+    S3_ENDPOINT: 'https://bucket.example',
+    S3_BUCKET: 'files',
+    S3_ACCESS_KEY_ID: 'key',
+    S3_SECRET_ACCESS_KEY: 'secret',
+  });
+  try {
+    const link = new URL(uploadUrl('a/b.mp4', { mimeType: 'video/mp4', size: 5 }, 60));
+    assert.equal(link.pathname, '/files/a/b.mp4');
+    assert.equal(link.searchParams.get('X-Amz-SignedHeaders'), 'content-length;content-type;host');
+    assert.equal(
+      new URL(objectUrl('a/b.mp4', 60, 'b.mp4')).searchParams.get('response-content-disposition'),
+      'attachment; filename="b.mp4"',
+    );
+  } finally {
+    process.env = saved;
+  }
+});
+
 /* -------------------------------------------------------------------------- */
 /* 2. Upload rules                                                             */
 /* -------------------------------------------------------------------------- */
@@ -171,6 +206,25 @@ check('the four image types are accepted', () => {
   for (const type of ['image/png', 'image/jpeg', 'image/gif', 'image/webp']) {
     assert.equal(validateUpload({ type, size: 1024 }), null, type);
   }
+});
+
+check('the three video types are accepted, up to 1 GB', () => {
+  for (const type of ['video/mp4', 'video/quicktime', 'video/webm']) {
+    assert.equal(validateUpload({ type, size: MAX_VIDEO_BYTES }), null, type);
+    assert.equal(
+      validateUpload({ type, size: MAX_VIDEO_BYTES + 1 }),
+      ATTACHMENT_ERRORS.VIDEO_TOO_LARGE,
+    );
+  }
+  assert.equal(validateUpload({ type: 'video/x-matroska', size: 1 }), ATTACHMENT_ERRORS.WRONG_TYPE);
+});
+
+check('a name decides the type only when nothing else does', () => {
+  assert.equal(mimeTypeOf({ name: 'Reel.MP4', type: '' }), 'video/mp4');
+  assert.equal(mimeTypeOf({ name: 'clip.mov' }), 'video/quicktime');
+  assert.equal(mimeTypeOf({ name: 'setup.png', type: 'application/octet-stream' }), 'application/octet-stream');
+  assert.equal(mimeTypeOf({ name: 'page.svg' }), '');
+  assert.equal(mimeTypeOf({ name: 'mp4' }), 'video/mp4');
 });
 
 check('anything else is refused', () => {
@@ -221,9 +275,9 @@ check('traversal and separators cannot survive', () => {
 });
 
 check('a name that sanitizes to nothing still has one', () => {
-  assert.equal(sanitizeFilename(''), 'image');
-  assert.equal(sanitizeFilename('...'), 'image');
-  assert.equal(sanitizeFilename('/'), 'image');
+  assert.equal(sanitizeFilename(''), 'file');
+  assert.equal(sanitizeFilename('...'), 'file');
+  assert.equal(sanitizeFilename('/'), 'file');
 });
 
 check('ordinary names are left readable', () => {
@@ -244,6 +298,23 @@ check('the key names its project and its row', () => {
   assert.equal(key, 'attachments/prj_123/att_456-my-shot.png');
 });
 
+check('a video is marked in the Markdown, and only our own is played', () => {
+  const id = '0f2a4c11-1111-4111-8111-111111111111';
+  const video = embed({ id, filename: 'reel.mp4', mimeType: 'video/mp4' });
+  assert.equal(video, `![reel.mp4](/api/attachments/${id}#video)`);
+  assert.equal(videoIdOf(`/api/attachments/${id}#video`), id);
+
+  const image = embed({ id, filename: 'shot.png', mimeType: 'image/png' });
+  assert.equal(image, `![shot.png](/api/attachments/${id})`);
+  for (const other of [
+    `/api/attachments/${id}`,
+    `https://evil.example/api/attachments/${id}#video`,
+    `/api/attachments/${id}/../x#video`,
+    undefined,
+  ]) {
+    assert.equal(videoIdOf(other), null, String(other));
+  }
+});
 
 /* -------------------------------------------------------------------------- */
 /* 4. Refusals have to say something                                           */
@@ -263,14 +334,20 @@ check('a wrong type is named, with what would work', () => {
   const message = rejectionMessage([file('quarterly.pdf', 'application/pdf', 2048)]) ?? '';
   assert.match(message, /quarterly\.pdf/);
   assert.match(message, /PNG, JPEG, GIF and WebP/);
+  assert.match(message, /MP4, MOV and WebM/);
   assert.match(message, /10 MB/);
+});
+
+check('an oversized video is held to the video limit', () => {
+  const message = rejectionMessage([file('talk.mp4', 'video/mp4', 1.5 * MAX_VIDEO_BYTES)]) ?? '';
+  assert.match(message, /talk\.mp4.* is 1\.5 GB\. Videos must be 1 GB or smaller/);
 });
 
 check('an oversized image is told how far over it is', () => {
   const message = rejectionMessage([file('shot.png', 'image/png', 25 * 1024 * 1024)]) ?? '';
   assert.match(message, /shot\.png/);
   assert.match(message, /25\.0 MB/);
-  assert.doesNotMatch(message, /not an image/);
+  assert.doesNotMatch(message, /cannot be attached/);
 });
 
 check('an empty file says so rather than blaming its type', () => {
@@ -283,7 +360,7 @@ check('a batch is counted rather than listed', () => {
     rejectionMessage([
       file('a.pdf', 'application/pdf', 10),
       file('b.zip', 'application/zip', 10),
-      file('c.mov', 'video/quicktime', 10),
+      file('c.txt', 'text/plain', 10),
     ]) ?? '';
   assert.match(message, /^3 files were not attached\./);
 });

@@ -2,10 +2,11 @@ import { createHash, randomUUID, timingSafeEqual } from 'node:crypto';
 
 import { pruneInbox } from '@/lib/inbox';
 import { runDueRecurringTickets, type RecurringTickResult } from '@/lib/recurring';
+import { sweepStorage } from '@/lib/storage';
 
 /**
- * The scheduler's trigger: recurring tickets, and clearing out old inbox rows.
- * Point any cron at it, once a minute:
+ * The scheduler's trigger: recurring tickets, clearing out old inbox rows, and
+ * deleting files nothing uses any more. Point any cron at it, once a minute:
  *
  *   curl -fsS -X POST -H "authorization: Bearer $CRON_SECRET" \
  *     https://your-app/api/cron/reminders
@@ -92,16 +93,19 @@ export async function POST(request: Request): Promise<Response> {
     );
   }
 
-  // Housekeeping, and last, so the tickets are made whatever happens here. It has
+  // Housekeeping, and last, so the tickets are made whatever happens here. Each has
   // an error of its own, sent with the ticket counts: they are not what failed.
-  try {
-    await pruneInbox();
-  } catch {
-    console.error('[cron] inbox not pruned');
-    return Response.json(
-      { error: 'inbox_not_pruned', recurring },
-      { status: 500, headers: NO_STORE },
-    );
+  // Neither waits on the other, or a broken one would stop both for good.
+  const [inbox, storage] = await Promise.allSettled([pruneInbox(), sweepStorage()]);
+  const error =
+    inbox.status === 'rejected'
+      ? 'inbox_not_pruned'
+      : storage.status === 'rejected'
+        ? 'storage_not_swept'
+        : null;
+  if (error) {
+    console.error(`[cron] ${error}`);
+    return Response.json({ error, recurring }, { status: 500, headers: NO_STORE });
   }
 
   return Response.json({ ok: true, recurring }, { headers: NO_STORE });

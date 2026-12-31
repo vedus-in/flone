@@ -21,8 +21,21 @@ Set these on the service in Coolify. It generates the database password and the 
 | `EMAIL_FROM` | The sender. Its domain must be verified in Resend. |
 | `RESEND_API_KEY` | A Resend key that can only send. Without it nobody can confirm an address, so nobody can sign in with a password. |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | The "flone.run" web client in the Google Cloud project `flone-run`. |
+| `S3_ENDPOINT` | `https://<Cloudflare account ID>.r2.cloudflarestorage.com`. The variable of the same name in the GitHub repository must match; see [Attachments](#attachments). |
+| `S3_BUCKET` | `flone-attachments` |
+| `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | An R2 key with "Object Read & Write" on that one bucket and nothing else. |
 
 The domain on `flone-app` is `https://flone.run:3000`. The 3000 is the port inside the container. The other two containers get no domain.
+
+## Attachments
+
+Images and videos are in a private Cloudflare R2 bucket. Videos, and everything agents attach, go straight to R2. An image attached in the browser goes through `flone-app`, which holds it in memory for as long as that takes. Every file is shown straight from R2.
+
+- **The address is compiled into the image.** The "Image" job reads it from the repository variable `S3_ENDPOINT` (GitHub → Settings → Secrets and variables → Actions → Variables). Set it before the job runs. If it does not match the one in Coolify, browsers block every file, and `flone-app` logs `browsers will block the bucket`.
+- **The bucket has no public address**: no custom domain, and the `r2.dev` one stays off. Signed links only work on `S3_ENDPOINT`.
+- **Its CORS policy** allows `PUT` from `https://flone.run` with the `content-type` header; see [self-hosting](self-hosting.md#attachments). Without it nobody can upload a video from the browser.
+- **Each person can store 10 GB.** `STORAGE_LIMIT_GB` changes it for everyone.
+- Database backups do not include the files.
 
 ## Update
 

@@ -48,6 +48,12 @@ export type InsertTicketInput = {
   createdById: string;
   /** Also put it on the creator's own Focus list. */
   focus?: boolean;
+  /**
+   * What the creator uploaded while there was no issue for it to belong to. The one
+   * list that needs no proof: a file that is not theirs, not in this project or
+   * already on an issue is left where it is.
+   */
+  attachmentIds?: string[];
 };
 
 /**
@@ -97,6 +103,7 @@ export async function nextPosition(
 export async function insertTicket(input: InsertTicketInput): Promise<{ number: number }> {
   const stamps = stampsFor(input.state.type, { startedAt: null, completedAt: null });
   const labelIds = input.labelIds ?? [];
+  const attachmentIds = input.attachmentIds ?? [];
 
   for (let attempt = 0; ; attempt += 1) {
     try {
@@ -108,7 +115,7 @@ export async function insertTicket(input: InsertTicketInput): Promise<{ number: 
           nextPosition(tx, input.projectId, input.state.id),
         ]);
 
-        return tx.ticket.create({
+        const ticket = await tx.ticket.create({
           data: {
             projectId: input.projectId,
             stateId: input.state.id,
@@ -128,8 +135,21 @@ export async function insertTicket(input: InsertTicketInput): Promise<{ number: 
             createdById: input.createdById,
             ...(input.focus ? { challengePicks: { create: { userId: input.createdById } } } : {}),
           },
-          select: { number: true },
+          select: { id: true, number: true },
         });
+        // From here these files go when the issue does.
+        if (attachmentIds.length > 0) {
+          await tx.attachment.updateMany({
+            where: {
+              id: { in: attachmentIds },
+              projectId: input.projectId,
+              uploadedById: input.createdById,
+              ticketId: null,
+            },
+            data: { ticketId: ticket.id },
+          });
+        }
+        return { number: ticket.number };
       });
     } catch (e) {
       if (attempt < 2 && isTicketNumberConflict(e)) continue;

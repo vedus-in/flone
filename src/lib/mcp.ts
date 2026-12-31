@@ -18,6 +18,7 @@ import {
   projectSettingsPath,
   recurringPath,
   requireAdmin,
+  requireAttachment,
   requireBoard,
   requireComment,
   requireDocument,
@@ -35,6 +36,7 @@ import {
   type TicketCtx,
 } from '@/lib/authz';
 import { agentInstructions } from '@/lib/agent-text';
+import { ALLOWED_LABEL, embed, formatBytes } from '@/lib/attachments';
 import { prisma } from '@/lib/db';
 import { ensureCycles } from '@/lib/cycles';
 import { ancestorChain, descendantIds, flattenTree } from '@/lib/documents';
@@ -43,12 +45,14 @@ import { listNavTree } from '@/lib/nav';
 import { FOCUS_ORDER } from '@/lib/org-issues';
 import { TICKET_REPEAT_LABEL, formatWhen } from '@/lib/schedule-math';
 import { isOpen } from '@/lib/model';
-import type { ActionResult } from '@/lib/result';
+import { ERRORS, type ActionResult } from '@/lib/result';
 import { getAppSettings, isRegistrationOpen } from '@/lib/settings';
 import { listStates } from '@/lib/states';
+import { UPLOAD_LINK_SECONDS, accountOf, storageLimit, storageUsed } from '@/lib/storage';
 import { COLOR_TOKENS, STATE_ORDER, TICKET_ORDER, cuid } from '@/lib/validation';
 
 import { setRegistration, setUserAdmin } from '@/app/(app)/admin/actions';
+import { deleteAttachment, finishUpload, startUpload } from '@/app/(app)/attachment-actions';
 import { createOrganization } from '@/app/(app)/orgs/new/actions';
 import { createAgent } from '@/app/(app)/orgs/[orgSlug]/settings/agents/actions';
 import { createWorkspace } from '@/app/(app)/orgs/[orgSlug]/actions';
@@ -112,7 +116,7 @@ import {
  * The MCP tool surface (transport lives in `src/app/api/mcp/route.ts`).
  *
  * It covers organizations, members, projects, boards, issues, comments,
- * documents, the per-person Focus list, recurring tickets, saved
+ * attachments, documents, the per-person Focus list, recurring tickets, saved
  * views and site administration. Workflow states,
  * labels and cycles are readable and referable by name, but not yet editable
  * here — see the gap list at the foot of this comment.
@@ -768,7 +772,7 @@ export const TOOLS: Tool[] = [
     name: 'get_ticket',
     title: 'Read a ticket',
     description:
-      'One ticket in full: description, column, priority, due date, assignee and comments (with the commentId that update_comment and delete_comment need).',
+      'One ticket in full: description, column, priority, due date, assignee, comments (with the commentId that update_comment and delete_comment need) and attached files (with the attachmentId that delete_attachment needs).',
     inputSchema: {
       type: 'object',
       properties: { ticketId: TICKET_ID },
@@ -812,6 +816,18 @@ export const TOOLS: Tool[] = [
               body: true,
               createdAt: true,
               author: { select: { name: true } },
+            },
+          },
+          attachments: {
+            where: { uploadExpiresAt: null },
+            orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+            select: {
+              id: true,
+              filename: true,
+              mimeType: true,
+              size: true,
+              createdAt: true,
+              uploadedBy: { select: { name: true } },
             },
           },
         },
@@ -864,6 +880,15 @@ export const TOOLS: Tool[] = [
           author: comment.author.name,
           createdAt: comment.createdAt.toISOString(),
           body: comment.body,
+        })),
+        attachments: detail.attachments.map((file) => ({
+          attachmentId: file.id,
+          filename: file.filename,
+          type: file.mimeType,
+          size: formatBytes(file.size),
+          uploadedBy: file.uploadedBy.name,
+          createdAt: file.createdAt.toISOString(),
+          markdown: embed(file),
         })),
       };
     },
@@ -2070,6 +2095,141 @@ export const TOOLS: Tool[] = [
       const ctx = await requireComment(requiredId(args, 'commentId'));
       must(await deleteComment(null, form({ commentId: ctx.comment.id })));
       return { ok: true, deleted: ctx.comment.id, ticketId: ctx.ticket.id };
+    },
+  },
+
+  /* ------------------------------------------------------------------ */
+  /* Attachments                                                         */
+  /*                                                                     */
+  /* Two calls with a plain HTTP upload between them, because a file does */
+  /* not fit in a tool call and must not pass through this server.        */
+  /* ------------------------------------------------------------------ */
+
+  {
+    name: 'create_upload',
+    title: 'Start attaching a file to a ticket',
+    description:
+      `Step 1 of attaching an image or video to a ticket. Returns a curl command that sends the file straight to storage; run it with FILE set to the path of your file, then call finish_upload. You can attach ${ALLOWED_LABEL}. ` +
+      'For video, H.264 in an .mp4 plays everywhere; HEVC (iPhone .mov files) does not play in every browser, so convert it first. The link works for one hour.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        ticketId: TICKET_ID,
+        filename: { ...STRING, description: 'With its extension, e.g. reel-v3.mp4. It is shown under the video.' },
+        size: {
+          type: 'integer',
+          minimum: 1,
+          description: 'The exact size in bytes, from `stat -c %s <file>` (Linux) or `stat -f %z <file>` (macOS). The upload is refused if it differs.',
+        },
+      },
+      required: ['ticketId', 'filename', 'size'],
+      additionalProperties: false,
+    },
+    run: async (args) => {
+      const ctx = await requireTicketArg(args);
+      const { upload, error } = await startUpload({
+        ticketId: ctx.ticket.id,
+        name: requiredString(args, 'filename'),
+        type: '',
+        size: optionalInt(args, 'size') ?? 0,
+      });
+      if (!upload) throw new ToolError(error ?? ERRORS.UNEXPECTED);
+
+      const [used, limit] = [await storageUsed(accountOf(ctx.user)), storageLimit()];
+      return {
+        attachmentId: upload.id,
+        ticketId: ctx.ticket.id,
+        ref: `${ctx.project.key}-${ctx.ticket.number}`,
+        // Neither value can hold a quote: the type is from a list, the URL is encoded.
+        upload: `curl -fsS -T "$FILE" -H 'content-type: ${upload.mimeType}' '${upload.url}'`,
+        uploadExpiresInSeconds: UPLOAD_LINK_SECONDS,
+        storage: `${formatBytes(used)} used${limit === null ? '' : ` of ${formatBytes(limit)}`}, this file included`,
+        next: 'Run the upload command with FILE set to the path of your file, then call finish_upload with this attachmentId.',
+      };
+    },
+  },
+
+  {
+    name: 'finish_upload',
+    title: 'Attach an uploaded file to its ticket',
+    description:
+      'Step 2, after the curl command from create_upload succeeded. Checks that the file arrived and posts it on the ticket as a comment, where it plays in the page. Must be called by whoever called create_upload. To put it in the description instead, pass comment: false and add the returned markdown with update_ticket.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        attachmentId: { ...STRING, description: 'From create_upload.' },
+        body: { ...STRING, description: 'Text to post above the file, e.g. "Version 3, new ending". Markdown.' },
+        comment: { type: 'boolean', description: 'Default true. False attaches the file without posting a comment.' },
+      },
+      required: ['attachmentId'],
+      additionalProperties: false,
+    },
+    run: async (args) => {
+      const text = optionalString(args, 'body')?.trim() ?? '';
+      const posts = args.comment === undefined || requiredBoolean(args, 'comment');
+      if (!posts && text !== '') {
+        throw new ToolError('"body" is the text of the comment, so it cannot go with comment: false.');
+      }
+
+      const { file, error } = await finishUpload(requiredString(args, 'attachmentId'));
+      if (!file) throw new ToolError(error ?? ERRORS.UNEXPECTED);
+
+      const { attachment, project, org } = await requireAttachment(file.id);
+      if (!attachment.ticketId) throw new ToolError('That file does not belong to a ticket.');
+      const ctx = await requireTicket(attachment.ticketId);
+
+      // A repeated call must not post the video twice.
+      const posted = posts && file.first;
+      if (posted) {
+        const result = await createComment(
+          null,
+          form({ ticketId: ctx.ticket.id, body: text ? `${text}\n\n${file.markdown}` : file.markdown }),
+        );
+        if (!result.ok) {
+          throw new ToolError(
+            `The file is attached, but posting the comment failed: ${result.error} Look at the ticket with get_ticket first, as the comment may be there. If it is not, post it with create_comment, with this in the body: ${file.markdown}`,
+          );
+        }
+      }
+
+      return {
+        ok: true,
+        attachmentId: file.id,
+        filename: file.filename,
+        commented: posted,
+        alreadyFinished: !file.first,
+        ...(file.first ? {} : { note: 'This upload was already finished, so nothing was posted again.' }),
+        markdown: file.markdown,
+        ticketId: ctx.ticket.id,
+        ref: `${project.key}-${ctx.ticket.number}`,
+        url: ticketPath(org, project, ctx.ticket.number),
+      };
+    },
+  },
+
+  {
+    name: 'delete_attachment',
+    title: 'Delete an attached file',
+    description:
+      'Permanently delete one attached image or video and free its storage, e.g. an old version of a video. The comment that showed it stays and says the file was deleted. Whoever uploaded it, the person whose agent did, or an ADMIN or OWNER.',
+    inputSchema: {
+      type: 'object',
+      properties: { attachmentId: { ...STRING, description: 'From get_ticket.' } },
+      required: ['attachmentId'],
+      additionalProperties: false,
+    },
+    annotations: { destructiveHint: true },
+    run: async (args) => {
+      const id = requiredString(args, 'attachmentId');
+      // An unknown or malformed id gets the action's answer, not a second one here.
+      const file = await requireAttachment(id).catch(() => null);
+      must(await deleteAttachment(id));
+      return {
+        ok: true,
+        deleted: id,
+        filename: file?.attachment.filename ?? null,
+        ticketId: file?.attachment.ticketId ?? null,
+      };
     },
   },
 

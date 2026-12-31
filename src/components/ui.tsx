@@ -8,11 +8,13 @@ import {
   type ReactNode,
 } from 'react';
 import NextLink from 'next/link';
-import Markdown from 'react-markdown';
+import Markdown, { type ExtraProps } from 'react-markdown';
 import remarkBreaks from 'remark-breaks';
 import remarkGfm from 'remark-gfm';
 import { Label } from '@/components/base/input/label';
 import { IconChevronRight } from '@/components/icons';
+import { VideoPlayer } from '@/components/video-player';
+import { videoIdOf } from '@/lib/attachments';
 import { remarkMentions } from '@/lib/mentions';
 import { rehypeTasks } from '@/lib/tasks';
 import { cx } from '@/lib/utils/cx';
@@ -328,6 +330,9 @@ export function FormError({
  *
  * `tickable` lets task checkboxes be clicked. It needs `useTaskTicks` around it
  * to save them; without it they stay disabled.
+ *
+ * An attached video is written like an image (see `embed` in `@/lib/attachments`)
+ * and drawn as a player.
  */
 export function Prose({
   children,
@@ -345,11 +350,20 @@ export function Prose({
 
   return (
     <div className={cx('markdown text-sm leading-relaxed', className)}>
-      <Markdown remarkPlugins={plugins} rehypePlugins={tickable ? [rehypeTasks(children)] : []}>
+      <Markdown
+        remarkPlugins={plugins}
+        rehypePlugins={tickable ? [rehypeTasks(children)] : []}
+        components={{ img: ImageOrVideo }}
+      >
         {children}
       </Markdown>
     </div>
   );
+}
+
+function ImageOrVideo({ node: _node, ...image }: ComponentProps<'img'> & ExtraProps) {
+  const video = videoIdOf(image.src);
+  return video ? <VideoPlayer key={video} id={video} name={image.alt || 'Video'} /> : <img {...image} />;
 }
 
 /* -------------------------------------------------------------------------- */

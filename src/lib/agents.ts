@@ -113,7 +113,8 @@ export async function recordActivity(
   projectId: string | null,
 ): Promise<void> {
   const userId = agent.session.user.agentOwnerId;
-  if (!userId) return;
+  const activity = describeActivity(tool, args, output);
+  if (!userId || !activity) return;
   try {
     await prisma.notification.create({
       data: {
@@ -123,7 +124,7 @@ export async function recordActivity(
         // Only the row about deleting a project outlives it. Any other written too
         // late is refused by the foreign key, as nobody's access could be checked.
         projectId: tool === 'delete_project' ? null : projectId,
-        ...describeActivity(tool, args, output),
+        ...activity,
       },
       select: { id: true },
     });

@@ -41,6 +41,7 @@ import {
 } from '@/lib/authz';
 import { ERRORS, fail, ok, type ActionResult } from '@/lib/result';
 import { INVALID_INPUT, field, fieldErrorsOf, optionalField } from '@/lib/action-input';
+import { emptyTrash } from '@/lib/storage';
 import {
   DEFAULT_STATES,
   STATE_ORDER,
@@ -216,6 +217,7 @@ export async function deleteProject(
     await prisma.project.deleteMany({
       where: visibleProject(ctx.user.id, { id: ctx.project.id }),
     });
+    await emptyTrash();
 
     revalidatePath(orgProjectsPath(ctx.org));
     nav.to = orgProjectsPath(ctx.org);

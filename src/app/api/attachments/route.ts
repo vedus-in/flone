@@ -1,11 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
-import {
-  ATTACHMENT_ERRORS,
-  attachmentKey,
-  sanitizeFilename,
-  validateUpload,
-} from '@/lib/attachments';
+import { ATTACHMENT_ERRORS, isVideo, sanitizeFilename, validateUpload } from '@/lib/attachments';
 import {
   AuthzError,
   isNextControlFlowError,
@@ -14,13 +9,23 @@ import {
   requireUser,
 } from '@/lib/authz';
 import { bucketConfig, putObject } from '@/lib/bucket';
-import { prisma } from '@/lib/db';
 import { ERRORS } from '@/lib/result';
 import { LIMITS, consume, uploadUserKey } from '@/lib/rate-limit';
+import {
+  StorageFullError,
+  accountOf,
+  completeUpload,
+  discardAttachment,
+  reserveUpload,
+} from '@/lib/storage';
 import { cuid } from '@/lib/validation';
 
 /**
  * Image upload: `POST /api/attachments`, multipart, one file per call.
+ *
+ * IMAGES ONLY, because the file is held in this process's memory on its way to the
+ * bucket. A video would take the server down, so it goes straight to the bucket
+ * instead; see `src/app/(app)/attachment-actions.ts`.
  *
  * WHY A ROUTE HANDLER AND NOT A SERVER ACTION. Actions are capped at
  * `bodySizeLimit: '512kb'` (SPEC 4.8) and that cap is global -- raising it to
@@ -93,7 +98,7 @@ export async function POST(request: Request): Promise<Response> {
     const file = form.get('file');
     if (!(file instanceof File)) return json({ error: ATTACHMENT_ERRORS.NO_FILE }, 400);
 
-    const rejection = validateUpload(file);
+    const rejection = isVideo(file.type) ? ATTACHMENT_ERRORS.WRONG_TYPE : validateUpload(file);
     if (rejection) return json({ error: rejection }, 400);
 
     // The authorization walk. Everything above this line is shape checking.
@@ -109,27 +114,26 @@ export async function POST(request: Request): Promise<Response> {
         }));
 
     const filename = sanitizeFilename(file.name);
-    // The id is minted here rather than by Prisma's default, because the object
-    // key contains it and the object is written BEFORE the row: a failed PUT must
-    // not leave a row pointing at nothing, and the reverse -- an object with no
-    // row -- is just an orphan nobody can reach.
-    const id = randomUUID();
-    const key = attachmentKey(target.projectId, id, filename);
-
-    await putObject(key, await file.arrayBuffer(), file.type);
-
-    await prisma.attachment.create({
-      data: {
-        id,
-        projectId: target.projectId,
-        ticketId: target.ticketId,
-        key,
-        filename,
-        mimeType: file.type,
-        size: file.size,
-        uploadedById: user.id,
-      },
+    // The row first, unfinished, so that the space is taken before the file is
+    // sent. A failed PUT takes it away again, and one this process dies during is
+    // given up by the scheduler.
+    const { id, key } = await reserveUpload({
+      accountId: accountOf(user),
+      uploadedById: user.id,
+      projectId: target.projectId,
+      ticketId: target.ticketId,
+      filename,
+      mimeType: file.type,
+      size: file.size,
     });
+
+    try {
+      await putObject(key, await file.arrayBuffer(), file.type);
+      if (!(await completeUpload(id, accountOf(user)))) throw new Error('upload_expired');
+    } catch (e) {
+      await discardAttachment(id);
+      throw e;
+    }
 
     // A relative URL, so it works under any origin and needs no `APP_URL`.
     return json({ id, url: `/api/attachments/${id}`, filename }, 201);
@@ -146,6 +150,8 @@ export async function POST(request: Request): Promise<Response> {
           return json({ error: ERRORS.NOT_FOUND }, 404);
       }
     }
+
+    if (e instanceof StorageFullError) return json({ error: e.message }, 413);
 
     // A short code plus a correlation id -- never the error, which for a failed
     // PUT carries the presigned URL, and that URL is a credential (SPEC 4.7).

@@ -178,8 +178,8 @@ export function InlineDocBody({
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
   const ref = useRef<HTMLTextAreaElement>(null);
-  // Paste, drop and pick an image. It edits `value` like any other keystroke, so
-  // the image is Markdown in the draft and is saved by the same `updateDocument`.
+  // Paste, drop and pick a file. It edits `value` like any other keystroke, so
+  // the file is Markdown in the draft and is saved by the same `updateDocument`.
   const attach = useImageAttach({
     target: { projectId },
     value,
@@ -276,7 +276,7 @@ export function InlineDocBody({
         }}
         {...attach.textareaProps}
         aria-label="Document body (Markdown)"
-        placeholder="Write in Markdown. Paste or drop an image to attach it."
+        placeholder="Write in Markdown. Paste or drop an image or video to attach it."
         className="text-[0.9375rem] leading-7"
       />
       <div className="flex items-center gap-2">

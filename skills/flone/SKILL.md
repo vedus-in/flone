@@ -43,13 +43,14 @@ Ids are opaque cuids and must never be guessed. Get them from a read first:
 | `get_organization` | Members and agents with their `membershipId`, and the org's projects and boards. |
 | `get_project` | A project's workflow states, labels, boards and cycles — the vocabulary every write below refers to by name. |
 | `get_board` | A board's issues, plus who can be assigned. |
-| `get_ticket` | One issue in full, with `commentId`s. |
+| `get_ticket` | One issue in full, with `commentId`s and its files' `attachmentId`s. |
 | `search_tickets` | Substring match on title and description across every project, or open issues by `assignee`. |
 
 Then act. Everything the web app can do is here:
 
 - **Issues** — `create_ticket`, `update_ticket`, `move_ticket` (sets status; `position` 0 puts it on top, omit to append), `move_ticket_to_board`, `delete_ticket`.
 - **Comments** — `create_comment`, `update_comment`, `delete_comment`.
+- **Files** — `create_upload`, `finish_upload`, `delete_attachment`. See below.
 - **Boards** — `create_board`, `rename_board`, `delete_board`.
 - **Projects** — `create_project`, `update_project`, `delete_project`. **Workspaces** — `create_workspace`.
 - **Labels** — `create_label`, `update_label` (rename or recolour), `delete_label`. Per-project and shared by everyone in it.
@@ -61,6 +62,17 @@ Then act. Everything the web app can do is here:
 - **Site admin** — `admin_list_users`, `admin_set_registration`, `admin_set_user_admin`. These govern the *instance*, not any organization, and only work for a site administrator.
 
 `update_ticket` takes any combination of title, description, `priority` (NONE/LOW/MEDIUM/HIGH/URGENT), `dueDate` (YYYY-MM-DD), `assignee` (`"me"`, a member's email or an agent id), `board`, `cycle`, `labels` and `parent`. Omitted fields are untouched; an empty string clears the nullable ones, and `labels` REPLACES the whole set. Status is not here — it is `move_ticket`.
+
+## Attaching a video or an image
+
+1. `create_upload` with `ticketId`, `filename` and `size` (exact bytes: `stat -c %s file`, or `stat -f %z file` on macOS).
+2. Run the `upload` command it returns, with `FILE` set to the file's path. It needs only `curl`.
+3. `finish_upload` with the `attachmentId`, and a `body` saying what it shows. This posts it as a comment, where it plays in the page.
+
+Pass the same `agent` to both calls. To put it in the description instead, call `finish_upload` with `comment: false` and add the returned `markdown` with `update_ticket`.
+
+- Videos: MP4, MOV or WebM up to 1 GB. H.264 in an MP4 plays everywhere; convert HEVC first. Images: up to 10 MB.
+- Replacing an old version? `delete_attachment` it, after asking. Files count against the owner's storage (10 GB by default), and "There is no room for this file" means it is full.
 
 ## Recurring tickets
 

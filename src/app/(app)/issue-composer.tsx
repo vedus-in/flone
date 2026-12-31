@@ -53,7 +53,7 @@ import { createIssue } from './orgs/[orgSlug]/[workspaceSlug]/[projectKey]/issue
 /** Where the last issue was filed, per organization, for a page that has no project. */
 const lastProjectKey = (orgId: string) => `flone:last-project:${orgId}`;
 
-/** An image already uploaded into the description belongs to the project it went to. */
+/** A file already uploaded into the description belongs to the project it went to. */
 const UPLOADED = '/api/attachments/';
 
 /** The state a preset asks for, or the project's usual starting state. */
@@ -163,9 +163,8 @@ export function IssueComposer({
   const focus = fields.focus ?? false;
 
   // Targeted at the PROJECT: there is no issue yet, which is the whole reason
-  // `Attachment.ticketId` is nullable. An abandoned dialog therefore leaves its
-  // objects in the bucket -- an accepted orphan, and cheaper than a parser that
-  // decides when a file may be destroyed.
+  // `Attachment.ticketId` is nullable. Creating the issue hands them over to it. An
+  // abandoned dialog leaves its files in storage, where the Account page lists them.
   const attach = useImageAttach({
     target: { projectId },
     value: description,
@@ -257,6 +256,9 @@ export function IssueComposer({
     data.set('cycleId', cycle?.id ?? '');
     data.set('focus', focus ? '1' : '');
     for (const id of labelIds) data.append('labelIds', id);
+    for (const id of attach.uploadedIds.current) {
+      if (description.includes(id)) data.append('attachmentIds', id);
+    }
 
     setSaving(true);
     startTransition(async () => {
@@ -275,6 +277,7 @@ export function IssueComposer({
       rememberProject(org.id, projectId);
       setTitle('');
       setDescription('');
+      attach.uploadedIds.current = [];
       setError(null);
       if (result.message && result.href) setCreated({ message: result.message, href: result.href });
       // Creating several keeps the pills as they are: a run of issues usually
@@ -295,7 +298,7 @@ export function IssueComposer({
                 value={projectId}
                 onChange={changeProject}
                 disabled={projectLocked || saving}
-                title={projectLocked ? 'The attached image already belongs to this project' : undefined}
+                title={projectLocked ? 'The attached file already belongs to this project' : undefined}
                 glyph={project ? <ProjectGlyph projectKey={project.key} className="size-3" /> : null}
               >
                 {org.workspaces.map((workspace) =>

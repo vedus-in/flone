@@ -1,3 +1,5 @@
+> The plan this feature was first built from, in 2026-08. Videos, direct uploads and the storage limit came later, and flone.run uses Cloudflare R2; see [features](features.md) and [security](security.md) for how it works now.
+
 Add the ability to attach images to tickets: paste from clipboard, drag-and-drop, or pick a file. Images render inline in the ticket description and comments.
 
 ## Storage decision

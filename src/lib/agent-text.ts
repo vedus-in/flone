@@ -16,6 +16,7 @@ You are the agent "${agent.name}" in Flone, the issue tracker. Pass \`agent: "${
 - Taking an issue: \`update_ticket\` with \`assignee: "me"\`, then \`move_ticket\` to In Progress.
 - Finding issues given to you: \`search_tickets\` with \`assignee: "me"\`.
 - Finishing: comment what you did, then move the issue on.
+- Showing a video or screenshot: \`create_upload\`, run the command it returns, then \`finish_upload\`.
 - Write @${agent.ownerName} in a comment only when you need an answer. It sends an email.`;
 }
 
@@ -67,9 +68,10 @@ function updated(args: Values, result: Values): string {
 
 /**
  * One sentence per tool that changes something, read after the agent's name.
- * "it" is the issue, whose title is shown beside the sentence.
+ * "it" is the issue, whose title is shown beside the sentence. Null for a step
+ * that leaves nothing new to look at.
  */
-export const ACTIVITY: Record<string, (args: Values, result: Values) => string> = {
+export const ACTIVITY: Record<string, (args: Values, result: Values) => string | null> = {
   create_ticket: () => 'created it',
   update_ticket: updated,
   move_ticket: (_args, result) => `moved it to ${String(result.status)}`,
@@ -80,6 +82,11 @@ export const ACTIVITY: Record<string, (args: Values, result: Values) => string> 
   create_comment: () => 'commented',
   update_comment: () => 'edited a comment',
   delete_comment: () => 'deleted a comment',
+
+  create_upload: () => null,
+  finish_upload: (_args, result) =>
+    result.alreadyFinished ? null : `attached${named(result.filename)}`,
+  delete_attachment: (_args, result) => `deleted the file${named(result.filename)}`,
 
   create_document: (args) => `wrote the document${named(args.title)}`,
   update_document: (_args, result) => `edited the document${named(result.title)}`,
@@ -125,15 +132,21 @@ export const ACTIVITY: Record<string, (args: Values, result: Values) => string> 
   admin_set_user_admin: () => 'changed a site administrator',
 };
 
+/** Tools whose `body` is words for people to read. */
+const SAYS_SOMETHING = new Set(['create_comment', 'update_comment', 'finish_upload']);
+
 const text = (value: unknown) => (typeof value === 'string' && value !== '' ? value : null);
 
-/** The notification row for one successful tool call. */
+/** The notification row for one successful tool call, or null when there is none. */
 export function describeActivity(tool: string, args: Values, output: unknown) {
   const result = (output && typeof output === 'object' ? output : {}) as Values;
+  const sentence = tool in ACTIVITY ? ACTIVITY[tool](args, result) : `used ${tool}`;
+  if (sentence === null) return null;
+
   const url = text(result.url);
-  const body = tool === 'create_comment' || tool === 'update_comment' ? text(args.body) : null;
+  const body = SAYS_SOMETHING.has(tool) ? text(args.body) : null;
   return {
-    text: ACTIVITY[tool]?.(args, result) ?? `used ${tool}`,
+    text: sentence,
     body: body && cut(plain(body), BODY_CHARS),
     ticketId: text(result.ticketId),
     // A path in this app and nothing else: it is rendered as a link.

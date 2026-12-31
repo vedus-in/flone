@@ -5,6 +5,7 @@ import { Card, PageHeader, SubmitButton } from '@/components/ui';
 import { loadPage, requireUser } from '@/lib/authz';
 import { prisma } from '@/lib/db';
 import { ActionForm } from '../action-form';
+import { Storage } from './storage';
 import { ThemeSelect } from './theme-select';
 import { updateNotificationPreferences } from './actions';
 
@@ -13,7 +14,7 @@ export const metadata: Metadata = {
 };
 
 /**
- * `/account` -- email preferences.
+ * `/account` -- email preferences and storage.
  *
  * Its own page rather than a section of `/tokens`. That page is about MCP
  * credentials and its copy is about what a token can do; mail preferences would
@@ -131,6 +132,10 @@ export default async function AccountPage() {
               </div>
             </ActionForm>
           </Card>
+        </section>
+
+        <section aria-labelledby="storage-heading">
+          <Storage userId={session.id} />
         </section>
       </PageBody>
     </>
