@@ -16,17 +16,23 @@ const SHOWN = 100;
 /**
  * How much of their storage a person has used, and by what.
  *
- * What their agents upload is here too, because it counts against them. A file in a
- * project they can no longer open still counts, so it is listed, but only as that:
- * its name and issue belong to people it is no longer shared with.
+ * What their agents upload is here too, because it counts against them. Files in
+ * projects they can no longer open still count, but only their number and size are
+ * told: the names and issues belong to people they are no longer shared with.
  */
 export async function Storage({ userId }: { userId: string }) {
   const counted = countedAgainst(userId);
-  const [used, total, files] = await Promise.all([
+  const listed = { AND: [counted, { project: visibleProject(userId) }] };
+  const [used, total, closed, files] = await Promise.all([
     storageUsed(userId),
-    prisma.attachment.count({ where: counted }),
+    prisma.attachment.count({ where: listed }),
+    prisma.attachment.aggregate({
+      where: { AND: [counted, { NOT: { project: visibleProject(userId) } }] },
+      _count: true,
+      _sum: { size: true },
+    }),
     prisma.attachment.findMany({
-      where: counted,
+      where: listed,
       orderBy: [{ size: 'desc' }, { id: 'asc' }],
       take: SHOWN,
       select: {
@@ -36,24 +42,21 @@ export async function Storage({ userId }: { userId: string }) {
         createdAt: true,
         uploadExpiresAt: true,
         uploadedBy: { select: { id: true, name: true } },
-        projectId: true,
+        project: {
+          select: {
+            id: true,
+            name: true,
+            key: true,
+            description: true,
+            access: true,
+            workspace: { select: { slug: true } },
+            organization: { select: { id: true, name: true, slug: true } },
+          },
+        },
         ticket: { select: { number: true } },
       },
     }),
   ]);
-  const projects = await prisma.project.findMany({
-    where: { AND: [{ id: { in: files.map((file) => file.projectId) } }, visibleProject(userId)] },
-    select: {
-      id: true,
-      name: true,
-      key: true,
-      description: true,
-      access: true,
-      workspace: { select: { slug: true } },
-      organization: { select: { id: true, name: true, slug: true } },
-    },
-  });
-  const projectOf = new Map(projects.map((project) => [project.id, project]));
 
   const limit = storageLimit();
   const share = limit === null ? 0 : Math.min(used / limit, 1);
@@ -93,19 +96,7 @@ export async function Storage({ userId }: { userId: string }) {
       {files.length === 0 ? null : (
         <ul aria-label="Files" className="flex flex-col divide-y divide-secondary border-t border-secondary">
           {files.map((file) => {
-            const project = projectOf.get(file.projectId);
-            const size = <span className="shrink-0 text-sm text-secondary tabular-nums">{formatBytes(file.size)}</span>;
-            if (!project) {
-              return (
-                <li key={file.id} className="flex items-center gap-3 py-2.5">
-                  <span className="min-w-0 flex-1 text-sm text-tertiary">
-                    A file in a project you can no longer open. Ask one of its admins to delete it.
-                  </span>
-                  {size}
-                </li>
-              );
-            }
-
+            const { project } = file;
             const ref = { ...project, workspaceSlug: project.workspace.slug };
             return (
               <li key={file.id} className="flex items-center gap-3 py-2.5">
@@ -123,7 +114,7 @@ export async function Storage({ userId }: { userId: string }) {
                     {file.uploadExpiresAt ? ' · Not finished uploading' : ` · ${DATE.format(file.createdAt)}`}
                   </span>
                 </div>
-                {size}
+                <span className="shrink-0 text-sm text-secondary tabular-nums">{formatBytes(file.size)}</span>
                 <DeleteFile id={file.id} filename={file.filename} />
               </li>
             );
@@ -132,6 +123,13 @@ export async function Storage({ userId }: { userId: string }) {
       )}
       {total > files.length ? (
         <p className="text-xs text-tertiary">The {files.length} largest of {total} files.</p>
+      ) : null}
+      {closed._count > 0 ? (
+        <p className="text-xs text-tertiary">
+          {closed._count === 1 ? '1 more file' : `${closed._count} more files`} (
+          {formatBytes(closed._sum.size ?? 0)}) in projects you can no longer open. An admin there can
+          delete {closed._count === 1 ? 'it' : 'them'}.
+        </p>
       ) : null}
     </Card>
   );
