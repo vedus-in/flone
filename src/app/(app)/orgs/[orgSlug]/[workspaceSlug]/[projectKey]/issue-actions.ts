@@ -130,8 +130,11 @@ const createIssueSchema = z.object({
   labelIds: z.array(cuid).max(20).default([]),
   /** `1` also puts it on the author's own Focus list. */
   focus: z.enum(['', '1']).default(''),
-  /** What the dialog uploaded while there was no issue for it to belong to. */
-  attachmentIds: z.array(z.string().uuid()).max(100).default([]),
+  /**
+   * What the dialog uploaded while there was no issue for it to belong to. More
+   * than a description has room to show.
+   */
+  attachmentIds: z.array(z.string().uuid()).max(300).default([]),
 });
 
 export async function createIssue(
@@ -203,21 +206,8 @@ export async function createIssue(
       // Identity comes from the session. Never from the form.
       createdById: user.id,
       focus: parsed.data.focus === '1',
+      attachmentIds: parsed.data.attachmentIds,
     });
-
-    // From here those files go when the issue does. Only the caller's own, from this
-    // project, that belong to nothing yet: an id in a form proves none of that.
-    if (parsed.data.attachmentIds.length > 0) {
-      await prisma.attachment.updateMany({
-        where: {
-          id: { in: parsed.data.attachmentIds },
-          projectId: ctx.project.id,
-          uploadedById: user.id,
-          ticketId: null,
-        },
-        data: { ticketId: created.id },
-      });
-    }
 
     // The other of the two `assigneeId` write points. Filing an issue already
     // assigned to someone notifies them exactly as reassigning one does; the
