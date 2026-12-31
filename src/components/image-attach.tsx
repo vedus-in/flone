@@ -85,7 +85,8 @@ async function uploadImage(target: AttachTarget, file: File): Promise<Uploaded> 
   // it can authorize, never from anything else sent here.
   if ('ticketId' in target) body.set('ticketId', target.ticketId);
   else body.set('projectId', target.projectId);
-  body.set('file', file);
+  // The route goes by the type alone, and some browsers report none.
+  body.set('file', file.type ? file : new File([file], file.name, { type: mimeTypeOf(file) }));
 
   const response = await fetch('/api/attachments', { method: 'POST', body });
   const result = (await response.json().catch(() => null)) as
@@ -192,7 +193,7 @@ export type ImageAttach = {
   upload: (files: FileList | File[] | null) => void;
   /** True while at least one upload is in flight. */
   uploading: boolean;
-  /** How much of the video going up now has gone, 0 to 100. Null for an image. */
+  /** How much of the video going up has gone, 0 to 100: the slowest of several. Null for an image. */
   progress: number | null;
   /** The ids of everything uploaded so far, for a form whose issue does not exist yet. */
   uploadedIds: RefObject<string[]>;
@@ -214,7 +215,8 @@ export function useImageAttach({
   if (onValueChange) latest.current = value ?? '';
 
   const [inFlight, setInFlight] = useState(0);
-  const [progress, setProgress] = useState<number | null>(null);
+  /** Percent sent of each video going up, by its `#upload-N` number. */
+  const [sent, setSent] = useState<Record<number, number>>({});
   const uploadedIds = useRef<string[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
@@ -248,13 +250,16 @@ export function useImageAttach({
   }
 
   async function uploadOne(file: File): Promise<void> {
-    const placeholder = `![uploading ${file.name}…](#upload-${(token.current += 1)})`;
+    const number = (token.current += 1);
+    const placeholder = `![uploading ${file.name}…](#upload-${number})`;
     insertAtCaret(placeholder);
     setInFlight((count) => count + 1);
 
     try {
       const uploaded = isVideo(mimeTypeOf(file))
-        ? await uploadVideo(target, file, setProgress)
+        ? await uploadVideo(target, file, (percent) =>
+            setSent((all) => ({ ...all, [number]: percent })),
+          )
         : await uploadImage(target, file);
       uploadedIds.current.push(uploaded.id);
       write(read().replace(placeholder, uploaded.markdown));
@@ -263,10 +268,11 @@ export function useImageAttach({
       setError(e instanceof UploadError ? e.message : ATTACHMENT_ERRORS.FAILED);
     } finally {
       setInFlight((count) => count - 1);
-      setProgress(null);
+      setSent(({ [number]: _done, ...others }) => others);
     }
   }
 
+  const percents = Object.values(sent);
   const allowed = (file: File) =>
     validateUpload({ type: mimeTypeOf(file), size: file.size }) === null;
 
@@ -350,7 +356,7 @@ export function useImageAttach({
     },
     upload,
     uploading: inFlight > 0,
-    progress,
+    progress: percents.length > 0 ? Math.min(...percents) : null,
     uploadedIds,
     locked,
     error,

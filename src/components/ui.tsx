@@ -363,7 +363,7 @@ export function Prose({
 
 function ImageOrVideo({ node: _node, ...image }: ComponentProps<'img'> & ExtraProps) {
   const video = videoIdOf(image.src);
-  return video ? <VideoPlayer id={video} name={image.alt || 'Video'} /> : <img {...image} />;
+  return video ? <VideoPlayer key={video} id={video} name={image.alt || 'Video'} /> : <img {...image} />;
 }
 
 /* -------------------------------------------------------------------------- */

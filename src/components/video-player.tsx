@@ -16,7 +16,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 const GONE = 'This video was deleted, or you do not have access to it.';
 const SIGNED_OUT = 'Sign in to Flone to watch this video.';
 const UNPLAYABLE =
-  'This browser cannot play this video. iPhone videos are often HEVC, which only some browsers play. Open this page in Safari, or download the video.';
+  'This browser could not play this video. iPhone videos are often HEVC, which only some browsers play: open this page in Safari, or download the video.';
 const STOPPED = 'The video could not be loaded. Check your connection and try again.';
 
 /** Just under the hour the signed link behind the video works for. */
@@ -26,7 +26,8 @@ const LINK_MS = 55 * 60 * 1000;
 async function reasonFor(src: string): Promise<string> {
   try {
     const response = await fetch(src, { redirect: 'manual', cache: 'no-store' });
-    // Sent on to the bucket, so the file is there and it is the format.
+    // Sent on to the bucket, so most likely it is the format. A bucket that is not
+    // answering looks the same from here, which is why there is a "Try again" too.
     if (response.type === 'opaqueredirect') return UNPLAYABLE;
     if (response.status === 401) return SIGNED_OUT;
     if (response.status === 404) return GONE;
@@ -88,7 +89,7 @@ export function VideoPlayer({ id, name }: { id: string; name: string }) {
       {problem ? (
         <span role="alert" className="block rounded-md border border-secondary bg-secondary px-3 py-2.5 text-sm text-secondary">
           {problem}
-          {problem === STOPPED ? (
+          {problem === STOPPED || problem === UNPLAYABLE ? (
             <>
               {' '}
               <button
