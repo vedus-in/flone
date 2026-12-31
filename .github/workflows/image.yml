@@ -33,4 +33,6 @@ jobs:
           context: .
           platforms: linux/amd64
           push: true
+          # Compiled into the page's security headers. Not a secret: every visitor sees it.
+          build-args: S3_ENDPOINT=${{ vars.S3_ENDPOINT }}
           tags: ghcr.io/vedus-in/flone:${{ github.sha }}

@@ -43,6 +43,10 @@ route handlers (`route.ts`) · `middleware.ts` · tests beyond what is explicitl
 > provider, no MFA. `User.passwordHash` is nullable and `User.googleId` is new. See §4.6 for the
 > two GET routes, and `src/lib/google-sign-in.ts` for which account a Google identity may open.
 >
+> **AMENDED 2026-12-31.** Videos too: MP4, MOV and WebM up to 1 GB, sent STRAIGHT TO THE BUCKET
+> through a presigned PUT and played in the page. Each person may store 10 GB, their agents'
+> uploads included. Other files and any public link to a video remain out. See §4.6 and §4.8.
+>
 > **AMENDED 2026-08-17.** "File uploads" is narrowed, not removed: IMAGE attachments on issues
 > are built, everything else stays out. An image is pasted, dropped or picked into the existing
 > `<textarea>` and lands in the body as ordinary Markdown — so there is still no rich-text
@@ -627,6 +631,12 @@ want.
 > authorization walk and answers 302 to a presigned bucket URL. The only write on that path is the
 > idempotent `Session.expiresAt` extension inside `readSession()` — the carve-out the rule already
 > names, and the reason a tempting "record a view" counter must never be added here.
+>
+> **AMENDED 2026-12-31.** A video never reaches `POST /api/attachments`. Two Server Actions,
+> `startUpload` and `finishUpload`, stand on either side of a PUT the browser or an agent makes to
+> the bucket itself, so the four layers above apply to them unchanged. That PUT carries no cookie.
+> What authorizes it is a signature over one key, one content type and one exact length, valid for
+> an hour, and nothing counts as attached until `finishUpload` has asked the bucket what arrived.
 
 > **AMENDED 2026-12-29.** `GET /api/auth/google` and `GET /api/auth/google/callback` are the two
 > halves of a Google sign-in, and the callback is the one deliberate exception to the binding rule:
@@ -688,6 +698,11 @@ bypass via `x-middleware-subrequest`).
 > without `S3_ENDPOINT` produces a policy that blocks every attachment at runtime, however
 > correctly the variable is set for the running process. That is the one operational hazard the
 > feature adds, and it is written down in `.env.example` and the README as well as here.
+>
+> **AMENDED 2026-12-31.** The same origin is also in `connect-src`, for the upload, and in a new
+> `media-src 'self'`, for playback. An injected script can therefore send data to that one bucket
+> endpoint. On a shared endpoint such as R2's, whose origin names the account, that means buckets of
+> the same account only.
 
 ### 4.9 XSS posture
 

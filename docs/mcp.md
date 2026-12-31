@@ -51,13 +51,14 @@ Removing an agent stops it at once. The issues and comments it wrote stay, under
 
 ## Tools
 
-The whole application, 54 tools. Every one of them is the same Server Action the web UI submits, so the role matrix below is the app's, not a second implementation of it.
+The whole application, 57 tools. Every one of them is the same Server Action the web UI submits, so the role matrix below is the app's, not a second implementation of it.
 
 | Area | Tools | Who |
 | --- | --- | --- |
 | Reading | `list_boards`, `whoami`, `get_organization`, `get_project`, `get_board`, `get_ticket`, `search_tickets` | any member |
 | Tickets | `create_ticket`, `update_ticket`, `move_ticket`, `move_ticket_to_board`, `delete_ticket` | any member; delete is author/`ADMIN`/`OWNER` |
 | Comments | `create_comment`, `update_comment`, `delete_comment` | any member; edit and delete are author/`ADMIN`/`OWNER` |
+| Attachments | `create_upload`, `finish_upload`, `delete_attachment` | any member; finishing is whoever started, delete is uploader/agent's owner/`ADMIN`/`OWNER` |
 | Boards | `create_board`, `rename_board`, `delete_board` | `ADMIN` or `OWNER` |
 | Projects | `create_project`, `update_project`, `delete_project` | `ADMIN` or `OWNER` |
 | Workspaces | `create_workspace` | `ADMIN` or `OWNER` |
@@ -72,6 +73,24 @@ The whole application, 54 tools. Every one of them is the same Server Action the
 | Site admin | `admin_list_users`, `admin_set_registration`, `admin_set_user_admin` | site administrators |
 
 `delete_project` and `delete_organization` require the caller to echo the project key or organization name exactly, the same confirmation the web forms ask for.
+
+### Attaching a video
+
+A file does not fit in a tool call, so attaching one takes three steps:
+
+1. `create_upload` with the `ticketId`, the `filename` and the exact `size` in bytes. It answers with an `attachmentId` and an `upload` command.
+2. Run that command with `FILE` set to the path of the file. It sends the file straight to storage and needs nothing but `curl`:
+
+   ```bash
+   FILE=./reel-v3.mp4
+   curl -fsS -T "$FILE" -H 'content-type: video/mp4' 'https://…signed address…'
+   ```
+
+3. `finish_upload` with the `attachmentId`, and optionally a `body` to say what it is. The file is posted on the ticket as a comment, signed by the agent. With `comment: false` it is only attached, and the `markdown` that comes back can go into the description with `update_ticket`.
+
+Use the same `agent` for both calls. The link works for one hour. Images work the same way. Videos can be up to 1 GB, in MP4, MOV or WebM; **H.264 in an MP4 plays everywhere**, while HEVC does not. To convert one: `ffmpeg -i in.mov -c:v libx264 -pix_fmt yuv420p -c:a aac -movflags +faststart out.mp4`.
+
+Files count against the storage of the person the agent works for. `get_ticket` lists what is attached, and `delete_attachment` removes an old version.
 
 Some things are deliberately absent. Signing out would revoke the very token making the call; login, register and creating an MCP token all mint credentials — a caller holding a token is already authenticated, and account creation stays a human act behind the registration flag; and phone verification places a real call, which is not something a model should trigger on someone's handset.
 
