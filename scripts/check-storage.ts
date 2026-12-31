@@ -419,8 +419,12 @@ async function databaseChecks(): Promise<boolean> {
       await store(MB, { projectId: other.id });
       const kept = await store(MB);
 
+      const deleted = new Date();
       await prisma.ticket.delete({ where: { id: ticket.id } });
       await prisma.project.delete({ where: { id: other.id } });
+      // Due already, however the database's clock compares with this one.
+      const due = await prisma.deletedFile.count({ where: { dueAt: { lt: deleted } } });
+      assert.equal(due, 2);
       await storage.emptyTrash();
       assert.deepEqual([...objects.keys()], [kept.key]);
       await empty();

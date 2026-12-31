@@ -23,12 +23,15 @@ CREATE INDEX "DeletedFile_dueAt_idx" ON "DeletedFile"("dueAt");
 -- a project or an organization. No code runs for those, so this is the only place
 -- that sees every one of them, and it commits or rolls back with the delete.
 --
+-- `dueAt` is in the past on purpose. "Now" by this clock can be a moment ahead of
+-- the application's, which would then leave the file for the scheduler.
+--
 -- `settlesAt` is a day after the upload began. A signed link to upload the file may
 -- still work until then, and could put it back after the first delete.
 CREATE FUNCTION "note_deleted_file"() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
     INSERT INTO "DeletedFile" ("key", "dueAt", "settlesAt")
-    VALUES (OLD."key", now() AT TIME ZONE 'utc', OLD."createdAt" + interval '1 day')
+    VALUES (OLD."key", OLD."createdAt", OLD."createdAt" + interval '1 day')
     ON CONFLICT ("key") DO NOTHING;
     RETURN NULL;
 END;
