@@ -30,6 +30,8 @@ import { stampsFor } from '@/lib/model';
  */
 
 export type InsertTicketInput = {
+  /** Chosen by the caller, so that sending the same issue twice cannot file it twice. */
+  id?: string;
   projectId: string;
   /** The landing state. Only `id` and `type` are read; `type` decides the stamps. */
   state: { id: string; type: WorkflowStateType };
@@ -117,6 +119,7 @@ export async function insertTicket(input: InsertTicketInput): Promise<{ number: 
 
         const ticket = await tx.ticket.create({
           data: {
+            id: input.id,
             projectId: input.projectId,
             stateId: input.state.id,
             boardId: input.boardId ?? null,

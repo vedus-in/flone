@@ -115,6 +115,8 @@ export function FileThumb({
 /** The files of a saved issue or comment. */
 export function FileGrid({ files }: { files: EmbeddedFile[] }) {
   const [open, setOpen] = useState<number | null>(null);
+  // The one being looked at may be gone once the page has refreshed.
+  if (open !== null && open >= files.length) setOpen(null);
 
   return (
     // The description around this opens its editor when it is clicked.

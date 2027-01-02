@@ -61,7 +61,6 @@ import { ProjectGlyph } from '@/components/page-bar';
 import { FormError } from '@/components/ui';
 import { joinFiles } from '@/lib/attachments';
 import { colorClass, PRIORITY_LABEL, PRIORITY_ORDER } from '@/lib/model';
-import { fail } from '@/lib/result';
 import { COMPOSE_EVENT, type ComposeDetail } from '@/lib/shell-events';
 import { cx } from '@/lib/utils/cx';
 
@@ -72,7 +71,8 @@ import { createIssue } from './orgs/[orgSlug]/[workspaceSlug]/[projectKey]/issue
 /** Where the last issue was filed, per organization, for a page that has no project. */
 const lastProjectKey = (orgId: string) => `flone:last-project:${orgId}`;
 
-const NOT_CREATED = 'The issue was not created. Check your connection and try again.';
+const NO_ANSWER =
+  'No answer came back, so this issue may already be created. Check your connection and try again: it will not be created twice.';
 
 /** The state a preset asks for, or the project's usual starting state. */
 function startingState(options: ComposerOptions, preset: ComposeDetail): string {
@@ -128,7 +128,7 @@ function Pill({
 type OptionsByProject = Record<string, ComposerOptions>;
 
 /** What carries over from an issue to the next one when creating several. */
-type Seed = { projectId: string; fields: ComposeDetail; labelIds: string[] };
+type Seed = { orgId: string; projectId: string; fields: ComposeDetail; labelIds: string[] };
 
 export function IssueComposer({
   org,
@@ -159,7 +159,7 @@ export function IssueComposer({
           org={draft.org}
           activeProjectId={activeProjectId}
           isCurrent={draft === current}
-          seed={draft === current ? seed : null}
+          seed={draft === current && seed?.orgId === draft.org.id ? seed : null}
           optionsByProject={optionsByProject}
           setOptionsByProject={setOptionsByProject}
           onSentOff={(next) => {
@@ -208,6 +208,12 @@ function IssueDraft({
   // pending flag, which lasts until the page has refreshed and would swallow the
   // start of the next title.
   const [saving, setSaving] = useState(false);
+  // Sent, and the answer never came. It stays exactly as it was sent until one does,
+  // since that may be how it was filed.
+  const [unsure, setUnsure] = useState(false);
+  const frozen = saving || unsure;
+  /** The id the issue will have, the same however often it is sent. */
+  const issueId = useRef<string | null>(null);
   // Create was pressed, and it happens as soon as the last file is up.
   const [queued, setQueued] = useState(false);
 
@@ -245,7 +251,7 @@ function IssueDraft({
   // Targeted at the PROJECT: there is no issue yet, which is the whole reason
   // `Attachment.ticketId` is nullable. Creating the issue hands them over to it. An
   // abandoned dialog leaves its files in storage, where the Account page lists them.
-  const files = useFiles({ target: { projectId }, locked: saving });
+  const files = useFiles({ target: { projectId }, locked: frozen });
   // A file belongs to the project it went to.
   const projectLocked = files.items.length > 0;
   const hasDraft = Boolean(title.trim() || text.trim()) || files.items.length > 0;
@@ -327,7 +333,7 @@ function IssueDraft({
     setError(null);
     setQueued(true);
     setOpen(false);
-    if (isCurrent) onSentOff(createMore ? { projectId, fields, labelIds } : null);
+    if (isCurrent) onSentOff(createMore ? { orgId: org.id, projectId, fields, labelIds } : null);
   }
 
   useEffect(() => {
@@ -338,7 +344,9 @@ function IssueDraft({
   }, [queued, files.uploading, files.failed]);
 
   function create() {
+    issueId.current ??= newIssueId();
     const data = new FormData();
+    data.set('id', issueId.current);
     data.set('projectId', projectId);
     data.set('stateId', stateId);
     data.set('title', title.trim());
@@ -357,17 +365,19 @@ function IssueDraft({
         // A redirect travels as a throw. Anything else is the request itself
         // failing, which must not cost an issue whose videos are already up.
         unstable_rethrow(e);
-        return fail(NOT_CREATED);
+        return null;
       });
       setSaving(false);
-      if (!result.ok) {
-        setError(result.error);
+      setUnsure(result === null);
+      if (!result?.ok) {
+        setError(result?.error ?? null);
         // Closed in the meantime, it would look like the issue was filed. One that
         // was sent off says it in the corner, not over whatever is open by now.
         if (isCurrent) setOpen(true);
         return;
       }
       rememberProject(org.id, projectId);
+      issueId.current = null;
       setTitle('');
       setText('');
       files.reset();
@@ -388,11 +398,17 @@ function IssueDraft({
 
   /** Sent off, and neither on its way nor filed: it needs its author. */
   const stuck = !isCurrent && !open && !queued && !saving && !created && hasDraft;
-  const reason = error ?? files.error ?? 'It was closed before it was created.';
+  const problem = (unsure ? NO_ANSWER : error) ?? files.error;
+  const reason = problem ?? 'It was closed before it was created.';
+  const outcome = unsure ? 'Not confirmed' : 'Not created';
 
   function discardDraft() {
-    if (!window.confirm('Discard this issue and its files? This cannot be undone.')) return;
-    for (const item of files.items) files.remove(item.key);
+    const question = unsure
+      ? 'Discard this draft? If the issue was created, it stays.'
+      : 'Discard this issue and its files? This cannot be undone.';
+    if (!window.confirm(question)) return;
+    files.clear();
+    setUnsure(false);
     setTitle('');
     setText('');
   }
@@ -402,13 +418,13 @@ function IssueDraft({
       <ModalOverlay isOpen={open} onOpenChange={setOpen}>
         <Modal className="w-full sm:max-w-[45rem]">
           <Dialog aria-labelledby={headingId} className="gap-0 rounded-[inherit] p-0">
-            <FileDrop onFiles={files.add} disabled={saving}>
+            <FileDrop onFiles={files.add} disabled={frozen}>
               <div className="flex items-center gap-1.5 px-4 pt-3.5 pb-1 pe-12">
                 <Pill
                   label="Project"
                   value={projectId}
                   onChange={changeProject}
-                  disabled={projectLocked || saving}
+                  disabled={projectLocked || frozen}
                   title={projectLocked ? 'The attached files already belong to this project' : undefined}
                   glyph={project ? <ProjectGlyph projectKey={project.key} className="size-3" /> : null}
                 >
@@ -445,7 +461,7 @@ function IssueDraft({
                   autoFocus
                   rows={1}
                   maxLength={200}
-                  readOnly={saving}
+                  readOnly={frozen}
                   value={title}
                   onChange={(event) => setTitle(event.target.value)}
                   onKeyDown={(event) => {
@@ -461,7 +477,7 @@ function IssueDraft({
                 <textarea
                   rows={3}
                   maxLength={2000}
-                  readOnly={saving}
+                  readOnly={frozen}
                   value={text}
                   onChange={(event) => setText(event.target.value)}
                   onKeyDown={(event) => {
@@ -478,7 +494,7 @@ function IssueDraft({
 
               <FileTiles files={files} className="px-4 pt-3" />
 
-              <fieldset disabled={saving} className="contents">
+              <fieldset disabled={frozen} className="contents">
                 <div className="flex flex-wrap items-center gap-1.5 px-4 pt-4 pb-3">
                   <Pill
                     label="Status"
@@ -618,9 +634,9 @@ function IssueDraft({
                 ) : null}
               </fieldset>
 
-              {error ?? files.error ? (
+              {problem ? (
                 <div className="px-4 pb-3">
-                  <FormError>{error ?? files.error}</FormError>
+                  <FormError>{problem}</FormError>
                 </div>
               ) : null}
 
@@ -645,7 +661,13 @@ function IssueDraft({
                     disabled={saving || !options || title.trim().length === 0}
                     className="h-8 rounded-md bg-brand-solid px-3 text-sm font-medium text-white shadow-xs ring-1 ring-white/10 ring-inset transition-colors outline-focus-ring hover:bg-brand-solid_hover focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-50"
                   >
-                    {saving ? 'Creating…' : files.uploading ? 'Create when uploaded' : 'Create issue'}
+                    {saving
+                      ? 'Creating…'
+                      : unsure
+                        ? 'Try again'
+                        : files.uploading
+                          ? 'Create when uploaded'
+                          : 'Create issue'}
                   </button>
                 </div>
               </div>
@@ -659,7 +681,7 @@ function IssueDraft({
         {queued
           ? 'The issue will be created when its files are uploaded.'
           : stuck
-            ? `Not created: ${title}. ${reason}`
+            ? `${outcome}: ${title}. ${reason}`
             : created?.message}
       </span>
 
@@ -695,7 +717,7 @@ function IssueDraft({
       {stuck ? (
         <div className={cx(TOAST, 'flex w-72 flex-col gap-1 py-2.5 ps-3.5 pe-1.5')}>
           <span className="flex items-center gap-2">
-            <span className="min-w-0 flex-1 truncate">Not created: {title || 'no title'}</span>
+            <span className="min-w-0 flex-1 truncate">{outcome}: {title || 'no title'}</span>
             <button type="button" onClick={() => setOpen(true)} className={TOAST_LINK}>
               Review
             </button>
@@ -735,6 +757,12 @@ const TOAST_LINK =
 
 const TOAST_CLOSE =
   'grid size-7 shrink-0 cursor-pointer place-items-center rounded-md text-tertiary transition-colors outline-focus-ring hover:bg-elevated_hover hover:text-primary focus-visible:outline-2';
+
+/** Shaped like the ids the database makes up. `randomUUID` does not exist over plain http. */
+function newIssueId(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(24));
+  return `c${Array.from(bytes, (byte) => (byte % 36).toString(36)).join('')}`;
+}
 
 /* Storage can be switched off entirely, and then touching it throws. Forgetting
    the last project costs one extra pick, so neither of these is worth a message. */

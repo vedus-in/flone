@@ -206,3 +206,24 @@ export async function deleteAttachment(id: string): Promise<ActionResult> {
     return ok('File deleted.');
   });
 }
+
+/**
+ * Takes back a file its uploader took off a draft.
+ *
+ * One that an issue has by now stays: the draft may have been filed without its author
+ * hearing of it, when the answer was lost on the way.
+ */
+export async function discardDraftFile(id: string): Promise<ActionResult> {
+  return runAction(async () => {
+    const user = await requireUser();
+    const parsed = idSchema.safeParse(id);
+    if (!parsed.success) return fail(ERRORS.NOT_FOUND);
+
+    const { attachment } = await requireAttachment(parsed.data);
+    if (attachment.uploadedById !== user.id) return fail(ERRORS.NOT_FOUND);
+    await discardAttachment(attachment.id, { unlessFiled: true });
+
+    revalidatePath('/account');
+    return ok();
+  });
+}

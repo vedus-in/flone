@@ -32,8 +32,9 @@ import {
   type DragEvent,
   type ReactNode,
 } from 'react';
+import { useFormStatus } from 'react-dom';
 
-import { deleteAttachment } from '@/app/(app)/attachment-actions';
+import { deleteAttachment, discardDraftFile } from '@/app/(app)/attachment-actions';
 import { FILE_GRID, FileThumb } from '@/components/file-grid';
 import { IconAttach, IconClose } from '@/components/icons';
 import { FormError, Textarea } from '@/components/ui';
@@ -146,14 +147,25 @@ export function useFiles({
     const abort = new AbortController();
     aborts.current.set(key, abort);
     patch(key, { state: 'sending', sent: 0, error: null });
+    const sentTo = currentTarget.current;
+    const arriving = uploadFile(sentTo, file, {
+      signal: abort.signal,
+      onProgress: (sent) => progress(key, sent),
+    });
+    const takenAway = new Promise<never>((_, reject) => {
+      abort.signal.addEventListener('abort', () => reject(new Error('Taken away')));
+    });
+    // An image cannot be stopped. One that was taken away holds nothing up, and is
+    // deleted if it arrives after all.
+    arriving.then(
+      (stored) => {
+        if (abort.signal.aborted) discard(stored, sentTo);
+      },
+      () => undefined,
+    );
     try {
-      const stored = await uploadFile(currentTarget.current, file, {
-        signal: abort.signal,
-        onProgress: (sent) => progress(key, sent),
-      });
-      // Taken away in the moment it arrived.
-      if (abort.signal.aborted) discard(stored);
-      else patch(key, { state: 'done', sent: file.size, stored });
+      const stored = await Promise.race([arriving, takenAway]);
+      patch(key, { state: 'done', sent: file.size, stored });
     } catch (e) {
       if (!abort.signal.aborted) patch(key, { state: 'failed', sent: 0, error: uploadMessage(e) });
     } finally {
@@ -202,7 +214,7 @@ export function useFiles({
     if (!item || locked) return;
     aborts.current.get(key)?.abort();
     release(item);
-    if (item.file && item.stored) discard(item.stored);
+    if (item.file && item.stored) discard(item.stored, currentTarget.current);
     setRefusal(null);
     write(latest.current.filter((candidate) => candidate.key !== key));
   }
@@ -217,6 +229,14 @@ export function useFiles({
     stop();
     setRefusal(null);
     write(files.map(savedItem));
+  }
+
+  /** Throw the draft away, and what was uploaded for it. */
+  function clear(): void {
+    for (const item of latest.current) {
+      if (item.file && item.stored) discard(item.stored, currentTarget.current);
+    }
+    reset();
   }
 
   function stop(): void {
@@ -255,6 +275,7 @@ export function useFiles({
     remove,
     retry,
     reset,
+    clear,
     locked,
     /** True while at least one file is on its way. */
     uploading,
@@ -287,8 +308,9 @@ function release(item: FileItem): void {
 }
 
 /** If this fails the file stays listed on the Account page, where it can be deleted. */
-function discard(file: EmbeddedFile): void {
-  void deleteAttachment(file.id).catch(() => undefined);
+function discard(file: EmbeddedFile, target: AttachTarget): void {
+  const remove = 'ticketId' in target ? deleteAttachment : discardDraftFile;
+  void remove(file.id).catch(() => undefined);
 }
 
 /* -------------------------------------------------------------------------- */
@@ -469,14 +491,9 @@ export function AttachFilesButton({ files }: { files: Files }) {
   const text = summary(files);
 
   return (
-    <>
-      <FilePicker onPick={files.add} disabled={files.locked}>
-        {text ? <span className="truncate tabular-nums">{text}</span> : null}
-      </FilePicker>
-      <span role="status" className="visually-hidden">
-        {files.uploading ? 'Uploading files...' : ''}
-      </span>
-    </>
+    <FilePicker onPick={files.add} disabled={files.locked} uploading={files.uploading}>
+      {text ? <span className="truncate tabular-nums">{text}</span> : null}
+    </FilePicker>
   );
 }
 
@@ -491,10 +508,13 @@ export function AttachFilesButton({ files }: { files: Files }) {
 export function FilePicker({
   onPick,
   disabled = false,
+  uploading,
   children,
 }: {
   onPick: (files: File[]) => void;
   disabled?: boolean;
+  /** Said once to a screen reader, which would not want every percent. */
+  uploading: boolean;
   /** What is going on, beside the paperclip. */
   children?: ReactNode;
 }) {
@@ -527,6 +547,9 @@ export function FilePicker({
         <IconAttach className="size-4" />
         {children}
       </button>
+      <span role="status" className="visually-hidden">
+        {uploading ? 'Uploading files...' : ''}
+      </span>
     </>
   );
 }
@@ -551,13 +574,15 @@ export function TextareaWithFiles({
 } & Omit<ComponentProps<typeof Textarea>, 'value' | 'defaultValue' | 'onChange' | 'ref' | 'name'>) {
   const [opened] = useState(() => splitFiles(defaultValue));
   const [text, setText] = useState(opened.text);
-  const files = useFiles({ target, saved: opened.files });
+  // What is being saved names these files, so none may be taken off meanwhile.
+  const { pending: saving } = useFormStatus();
+  const files = useFiles({ target, saved: opened.files, locked: saving });
   const ref = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => ref.current?.setCustomValidity(files.problem ?? ''), [files.problem]);
 
   return (
-    <FileDrop onFiles={files.add} className="flex flex-col items-start gap-2">
+    <FileDrop onFiles={files.add} disabled={saving} className="flex flex-col items-start gap-2">
       <input type="hidden" name={name} value={joinFiles(text, files.stored)} />
       <Textarea {...props} ref={ref} value={text} onChange={(event) => setText(event.target.value)} />
       <FileTiles files={files} className="w-full" />

@@ -288,7 +288,7 @@ export function InlineDocBody({
         <Button size="sm" color="secondary" onPress={cancel} isDisabled={pending}>
           Cancel
         </Button>
-        <FilePicker onPick={attach.add} disabled={attach.uploading}>
+        <FilePicker onPick={attach.add} disabled={attach.uploading} uploading={attach.uploading}>
           {attach.status ? <span className="tabular-nums">{attach.status}</span> : null}
         </FilePicker>
         <span className="text-xs text-tertiary">Ctrl/⌘+Enter saves, Escape cancels.</span>

@@ -102,8 +102,11 @@ async function databaseChecks(): Promise<boolean> {
     return false;
   }
 
-  const { deleteAttachment, finishUpload, startUpload } = await import(
+  const { deleteAttachment, discardDraftFile, finishUpload, startUpload } = await import(
     '../src/app/(app)/attachment-actions.ts'
+  );
+  const { createIssue } = await import(
+    '../src/app/(app)/orgs/[orgSlug]/[workspaceSlug]/[projectKey]/issue-actions.ts'
   );
   const { runAs } = await import('../src/lib/session.ts');
   const { insertTicket } = await import('../src/lib/ticket-insert.ts');
@@ -409,6 +412,56 @@ async function databaseChecks(): Promise<boolean> {
       assert.equal(deleted.ok, true);
       assert.equal(objects.size, 0);
       assert.equal(await storageUsed(ada.id), 0);
+      await empty();
+    });
+
+    await check('a file taken off a draft goes, unless an issue has it by now', async () => {
+      const ticket = await issue();
+      const loose = await store(MB);
+      const filed = await store(MB, { ticketId: ticket.id });
+      const theirs = await store(MB, { by: bob.id });
+      for (const file of [loose, filed, theirs]) await as(ada, () => discardDraftFile(file.id));
+      assert.deepEqual([...objects.keys()].sort(), [filed.key, theirs.key].sort());
+      assert.equal(await prisma.attachment.count({ where: { projectId: main.id } }), 2);
+      await empty();
+    });
+
+    await check('an issue sent again after its answer was lost is not filed twice', async () => {
+      const draft = (id: string, title: string, video: string) => {
+        const data = new FormData();
+        data.set('id', id);
+        data.set('projectId', main.id);
+        data.set('stateId', state.id);
+        data.set('title', title);
+        data.append('attachmentIds', video);
+        return data;
+      };
+      const files = [await store(1), await store(1)];
+      const later = draft(`c${'1'.repeat(24)}`, 'One after the other', files[0].id);
+      const first = await as(ada, () => createIssue(null, later));
+      const again = await as(ada, () => createIssue(null, later));
+      assert.equal(first.ok, true);
+      assert.deepEqual(again, first);
+
+      const together = draft(`c${'2'.repeat(24)}`, 'Both at once', files[1].id);
+      const both = await Promise.all([1, 2].map(() => as(ada, () => createIssue(null, together))));
+      assert.equal(both[0].ok, true);
+      assert.deepEqual(both[1], both[0]);
+
+      // Somebody else's issue is neither shown nor replaced.
+      const log = console.error;
+      console.error = () => undefined;
+      const stolen = await as(bob, () => createIssue(null, later));
+      console.error = log;
+      assert.equal(stolen.ok, false);
+
+      const filed = await prisma.ticket.findMany({
+        where: { title: { in: ['One after the other', 'Both at once'] } },
+        select: { number: true, attachments: { select: { id: true } } },
+        orderBy: { number: 'asc' },
+      });
+      assert.deepEqual(filed.map((ticket) => ticket.attachments), [[{ id: files[0].id }], [{ id: files[1].id }]]);
+      number = filed[1].number;
       await empty();
     });
 

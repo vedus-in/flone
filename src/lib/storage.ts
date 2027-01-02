@@ -138,9 +138,17 @@ export async function completeUpload(id: string, accountId: string): Promise<boo
   });
 }
 
-/** Deletes a file's row, and then the file. */
-export async function discardAttachment(id: string): Promise<void> {
-  await prisma.attachment.deleteMany({ where: { id } });
+/**
+ * Deletes a file's row, and then the file.
+ *
+ * With `unlessFiled`, not when an issue has it. Part of the delete itself, so an issue
+ * being filed at the same moment cannot slip in between.
+ */
+export async function discardAttachment(
+  id: string,
+  { unlessFiled = false }: { unlessFiled?: boolean } = {},
+): Promise<void> {
+  await prisma.attachment.deleteMany({ where: { id, ...(unlessFiled ? { ticketId: null } : {}) } });
   await emptyTrash();
 }
 

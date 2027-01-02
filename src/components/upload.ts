@@ -29,7 +29,7 @@ export type AttachTarget = { ticketId: string } | { projectId: string };
 type UploadOptions = {
   /** Bytes sent so far. Only a video reports any. */
   onProgress: (sent: number) => void;
-  /** Stops a video on the spot. An image is small enough to let through. */
+  /** Stops a video on the spot. An image goes on: whoever asked stops waiting for it. */
   signal?: AbortSignal;
 };
 
