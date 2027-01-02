@@ -89,6 +89,26 @@ check('an attached video plays, and nothing else does', () => {
   assert.doesNotMatch(html('![x](https://evil.example/a.mp4#video)'), /<video/);
 });
 
+/* Two or more files in a row are a grid, where the page asks for one. */
+check('files in a row become thumbnails, and nothing else does', () => {
+  const file = (n: number, mark = '') =>
+    `![f${n}](/api/attachments/0f2a4c11-111${n}-4111-8111-111111111111${mark})`;
+  const grid = (markdown: string) =>
+    renderToStaticMarkup(createElement(Prose, { fileGrid: true, children: markdown }));
+  const tiles = (out: string) => out.match(/role="listitem"/g)?.length ?? 0;
+
+  const both = grid(`Words first.\n\n${file(1, '#video')}\n${file(2)}`);
+  assert.equal(tiles(both), 2);
+  assert.match(both, /aria-label="Play f1"/);
+  assert.match(both, /aria-label="View f2"/);
+  assert.doesNotMatch(both, /controls/);
+
+  assert.equal(tiles(grid(file(1))), 0, 'one file is shown in full');
+  assert.equal(tiles(grid(`Words\n${file(1)}\n${file(2)}`)), 0, 'files among words stay there');
+  assert.equal(tiles(grid('![a](https://example.com/a.png)\n![b](https://example.com/b.png)')), 0);
+  assert.equal(tiles(html(`${file(1)}\n${file(2)}`)), 0, 'a document has no grid');
+});
+
 check('http links survive', () => {
   assert.match(html('[docs](https://example.com/a)'), /href="https:\/\/example\.com\/a"/);
 });

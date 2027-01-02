@@ -43,6 +43,11 @@ route handlers (`route.ts`) · `middleware.ts` · tests beyond what is explicitl
 > provider, no MFA. `User.passwordHash` is nullable and `User.googleId` is new. See §4.6 for the
 > two GET routes, and `src/lib/google-sign-in.ts` for which account a Google identity may open.
 >
+> **AMENDED 2027-01-02.** There is an upload widget after all. In issues, comments and recurring
+> templates the files sit under the `<textarea>` as thumbnails (`src/components/files.tsx`), and the
+> text holds only words. The stored body is the same Markdown as before, with the files on the end,
+> so nothing changes for MCP, email or the CLI. Documents still write a file into the text.
+>
 > **AMENDED 2026-12-31.** Videos too: MP4, MOV and WebM up to 1 GB, sent STRAIGHT TO THE BUCKET
 > through a presigned PUT and played in the page. Each person may store 10 GB, their agents'
 > uploads included. Other files and any public link to a video remain out. See §4.6 and §4.8.
@@ -703,6 +708,10 @@ bypass via `x-middleware-subrequest`).
 > `media-src 'self'`, for playback. An injected script can therefore send data to that one bucket
 > endpoint. On a shared endpoint such as R2's, whose origin names the account, that means buckets of
 > the same account only.
+>
+> **AMENDED 2027-01-02.** `img-src` and `media-src` also allow `blob:`, which is how a file is shown
+> from the person's own disk while it uploads. Only a script already running in the page can make
+> such an address, so it admits nothing from outside.
 
 ### 4.9 XSS posture
 
@@ -816,8 +825,8 @@ Ten pages. **No `middleware.ts`.**
 > `src/lib/bucket.ts` (SigV4 signing and three operations, no dependency),
 > `src/lib/attachments.ts` (the type/size/filename rules, pure), `requireAttachment` in
 > `src/lib/authz.ts` (the walk, rooted at the PROJECT because an image may be pasted into a body
-> that has no row yet), and `src/components/image-attach.tsx` (paste, drop, pick — a hook for the
-> controlled editors, `ImageAttachTextarea` for the uncontrolled template forms).
+> that has no row yet), and `src/components/files.tsx` (paste, drop, pick, and the grid under a text
+> box) with `src/components/image-attach.tsx` for documents, where a file goes into the text.
 > See §4.6 for the CSRF analysis and §4.8 for the `img-src` addition the redirect forces.
 
 ```

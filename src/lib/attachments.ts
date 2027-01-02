@@ -99,6 +99,11 @@ export function validateUpload(file: { type: string; size: number }): string | n
   return null;
 }
 
+/** The same question about a file just picked, whose type the browser may not know. */
+export function canAttach(file: { name: string; type: string; size: number }): boolean {
+  return validateUpload({ type: mimeTypeOf(file), size: file.size }) === null;
+}
+
 /**
  * A filename safe to put in an object key, in alt text, and in a log line.
  *
@@ -147,15 +152,73 @@ export function attachmentKey(
 /** On the end of a video's address, so the renderer draws a player, not an image. */
 const VIDEO_MARK = '#video';
 
-/** The Markdown that shows an attachment in a description, comment or document. */
-export function embed(file: { id: string; filename: string; mimeType: string }): string {
-  return `![${file.filename}](/api/attachments/${file.id}${isVideo(file.mimeType) ? VIDEO_MARK : ''})`;
+/** A file as a body names it. */
+export type EmbeddedFile = { id: string; name: string; video: boolean };
+
+export function embedOf({ id, name, video }: EmbeddedFile): string {
+  return `![${name}](/api/attachments/${id}${video ? VIDEO_MARK : ''})`;
 }
 
-/** The attachment id when an image address is one of our videos, else null. */
-export function videoIdOf(src: unknown): string | null {
+/** The Markdown that shows an attachment in a description, comment or document. */
+export function embed(file: { id: string; filename: string; mimeType: string }): string {
+  return embedOf({ id: file.id, name: file.filename, video: isVideo(file.mimeType) });
+}
+
+/** The attachment an image address points at, else null. */
+export function fileAt(src: unknown): { id: string; video: boolean } | null {
   if (typeof src !== 'string') return null;
-  return /^\/api\/attachments\/([0-9a-f-]{36})#video$/.exec(src)?.[1] ?? null;
+  const match = /^\/api\/attachments\/([0-9a-f-]{36})(#video)?$/.exec(src);
+  return match ? { id: match[1], video: match[2] !== undefined } : null;
+}
+
+const EMBED = /!\[([^\]\n]*)\]\(\/api\/attachments\/([0-9a-f-]{36})(#video)?\)/g;
+
+/**
+ * A body as its editor shows it: the words, and the files at the end of it.
+ *
+ * Only whole lines of files at the very end are taken. One with words after it was
+ * put there on purpose, so it stays in the text as the Markdown it is.
+ */
+export function splitFiles(body: string): { text: string; files: EmbeddedFile[] } {
+  const lines = body.split('\n');
+  const files: EmbeddedFile[] = [];
+  let end = lines.length;
+
+  for (let index = lines.length - 1; index >= 0; index -= 1) {
+    const line = lines[index];
+    if (line.trim() === '') continue;
+    // At the margin only: indented, it belongs to the list item above it.
+    if (!line.startsWith('![') || line.replace(EMBED, '').trim() !== '') break;
+    files.unshift(
+      ...Array.from(line.matchAll(EMBED), ([, name, id, mark]) => ({
+        id,
+        name,
+        video: mark !== undefined,
+      })),
+    );
+    end = index;
+  }
+
+  return { text: lines.slice(0, end).join('\n').trimEnd(), files };
+}
+
+/** The body to store: what `splitFiles` takes apart. */
+export function joinFiles(text: string, files: readonly EmbeddedFile[]): string {
+  return [text.trim(), files.map(embedOf).join('\n')].filter(Boolean).join('\n\n');
+}
+
+/**
+ * Where to insert at `caret` without landing inside an image or a link to a file.
+ *
+ * A caret is a number, and the text before it changes length when an upload
+ * finishes, so a second file could be written into the middle of the first one.
+ */
+export function outsideEmbeds(text: string, caret: number): number {
+  for (const match of text.matchAll(/!\[[^\]\n]*\]\([^)\n]*\)/g)) {
+    const end = match.index + match[0].length;
+    if (match.index < caret && caret < end) return end;
+  }
+  return caret;
 }
 
 /* -------------------------------------------------------------------------- */

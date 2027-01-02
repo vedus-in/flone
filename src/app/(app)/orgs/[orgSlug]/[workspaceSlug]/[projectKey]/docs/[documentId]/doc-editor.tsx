@@ -27,7 +27,8 @@ import { useEffect, useRef, useState, useTransition, type ReactNode } from 'reac
 import { Popover } from '@base-ui/react/popover';
 
 import { IconMore } from '@/components/icons';
-import { AttachImageButton, useImageAttach } from '@/components/image-attach';
+import { FileDrop, FilePicker } from '@/components/files';
+import { useImageAttach } from '@/components/image-attach';
 import { SettingsSelect } from '@/components/settings-ui';
 import { Button, Field, FormError, Input, Prose, Separator, SubmitButton, Textarea } from '@/components/ui';
 import { useCopy } from '@/lib/use-copy';
@@ -257,7 +258,7 @@ export function InlineDocBody({
   }
 
   return (
-    <div className="flex flex-col gap-2">
+    <FileDrop onFiles={attach.add} className="flex flex-col gap-2">
       <Textarea
         ref={ref}
         // Sized to the draft, capped well inside a screen: a long document edits
@@ -274,7 +275,6 @@ export function InlineDocBody({
             cancel();
           }
         }}
-        {...attach.textareaProps}
         aria-label="Document body (Markdown)"
         placeholder="Write in Markdown. Paste or drop an image or video to attach it."
         className="text-[0.9375rem] leading-7"
@@ -288,11 +288,13 @@ export function InlineDocBody({
         <Button size="sm" color="secondary" onPress={cancel} isDisabled={pending}>
           Cancel
         </Button>
-        <AttachImageButton attach={attach} />
+        <FilePicker onPick={attach.add} disabled={attach.uploading}>
+          {attach.status ? <span className="tabular-nums">{attach.status}</span> : null}
+        </FilePicker>
         <span className="text-xs text-tertiary">Ctrl/⌘+Enter saves, Escape cancels.</span>
       </div>
       <FormError>{error ?? attach.error}</FormError>
-    </div>
+    </FileDrop>
   );
 }
 

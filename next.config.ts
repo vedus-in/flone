@@ -19,6 +19,9 @@ import type { NextConfig } from 'next';
  * upload. A video is the same through `media-src`, and is also uploaded straight
  * to the bucket, which is `connect-src`.
  *
+ * `blob:` beside it is a file the person just picked, shown from their own disk
+ * while it uploads. Only this page can make such an address.
+ *
  * READ AT BUILD TIME, because `headers()` is compiled into the routes manifest.
  * `S3_ENDPOINT` must therefore be present in the BUILD environment, not just at
  * runtime -- on Railway a service variable is both, so the reference variable in
@@ -44,8 +47,8 @@ const CONTENT_SECURITY_POLICY = [
   "default-src 'self'",
   "script-src 'self' 'unsafe-inline' 'unsafe-eval'",
   "style-src 'self' 'unsafe-inline'",
-  `img-src 'self' data:${BUCKET_SOURCE}`,
-  `media-src 'self'${BUCKET_SOURCE}`,
+  `img-src 'self' data: blob:${BUCKET_SOURCE}`,
+  `media-src 'self' blob:${BUCKET_SOURCE}`,
   "font-src 'self'",
   `connect-src 'self'${BUCKET_SOURCE}`,
   "object-src 'none'",

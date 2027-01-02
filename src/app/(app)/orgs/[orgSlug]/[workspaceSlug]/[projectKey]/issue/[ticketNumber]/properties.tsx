@@ -44,8 +44,9 @@ import {
 } from '@/components/property-picker';
 import { IconBoard, IconCycle } from '@/components/icons';
 import { Assignee, PriorityIcon, StateIcon } from '@/components/issue-row';
-import { AttachImageButton, useImageAttach } from '@/components/image-attach';
+import { AttachFilesButton, FileDrop, FileTiles, useFiles } from '@/components/files';
 import { Button, FormError, Prose, Textarea } from '@/components/ui';
+import { joinFiles, splitFiles } from '@/lib/attachments';
 import { useHotkey } from '@/lib/hotkey';
 import { PRIORITY_LABEL, colorClass } from '@/lib/model';
 import type { ActionResult } from '@/lib/result';
@@ -189,17 +190,13 @@ export function InlineTitle({ ticketId, title, description }: InlineEditorProps)
 export function InlineDescription({ ticketId, title, description }: InlineEditorProps) {
   const [editing, setEditing] = useState(false);
   const [value, setValue] = useState(description);
+  // The draft is the words and, under them, the files `value` ends with. Both are
+  // taken from it as the editor opens and put back together when it saves.
+  const [text, setText] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
   const ref = useRef<HTMLTextAreaElement>(null);
-  // Paste, drop and pick a file. It edits `value` like any other keystroke, so
-  // the file is Markdown in the draft and is saved by the same `updateIssue`.
-  const attach = useImageAttach({
-    target: { ticketId },
-    value,
-    onValueChange: setValue,
-    textareaRef: ref,
-  });
+  const files = useFiles({ target: { ticketId }, locked: pending });
 
   useEffect(() => setValue(description), [description]);
   useEffect(() => {
@@ -208,11 +205,21 @@ export function InlineDescription({ ticketId, title, description }: InlineEditor
 
   const ticks = useTaskTicks(value, setValue, (tick) => setIssueTask({ ticketId, ...tick }));
 
+  function edit() {
+    const draft = splitFiles(value);
+    setText(draft.text);
+    files.reset(draft.files);
+    setEditing(true);
+  }
+
   function save() {
-    if (pending) return;
+    if (pending || files.problem) return;
+    const next = joinFiles(text, files.stored);
     startTransition(async () => {
-      const result = await updateIssue(null, editPayload(ticketId, title, value));
+      const result = await updateIssue(null, editPayload(ticketId, title, next));
       if (result.ok) {
+        setValue(next);
+        files.reset();
         setError(null);
         setEditing(false);
       } else {
@@ -222,7 +229,7 @@ export function InlineDescription({ ticketId, title, description }: InlineEditor
   }
 
   function cancel() {
-    setValue(description);
+    files.reset();
     setError(null);
     setEditing(false);
   }
@@ -244,19 +251,19 @@ export function InlineDescription({ ticketId, title, description }: InlineEditor
             if ((event.target as HTMLElement).closest('a, label')) return;
             if (!window.getSelection()?.isCollapsed) return;
             if (ticks.pending) return;
-            setEditing(true);
+            edit();
           }}
           onChange={ticks.onChange}
           onKeyDown={(event) => {
             if ((event.key === 'Enter' || event.key === ' ') && event.target === event.currentTarget) {
               event.preventDefault();
-              if (!ticks.pending) setEditing(true);
+              if (!ticks.pending) edit();
             }
           }}
           className="w-full cursor-text rounded-md text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
         >
           {value ? (
-            <Prose tickable className="text-md leading-6 text-secondary">
+            <Prose tickable fileGrid className="text-md leading-6 text-secondary">
               {ticks.shown}
             </Prose>
           ) : (
@@ -269,13 +276,13 @@ export function InlineDescription({ ticketId, title, description }: InlineEditor
   }
 
   return (
-    <div className="flex flex-col gap-2">
+    <FileDrop onFiles={files.add} disabled={pending} className="flex flex-col gap-2">
       <Textarea
         ref={ref}
         rows={10}
         maxLength={10000}
-        value={value}
-        onChange={(event) => setValue(event.target.value)}
+        value={text}
+        onChange={(event) => setText(event.target.value)}
         onKeyDown={(event) => {
           if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
             event.preventDefault();
@@ -284,23 +291,21 @@ export function InlineDescription({ ticketId, title, description }: InlineEditor
             cancel();
           }
         }}
-        {...attach.textareaProps}
         aria-label="Description"
-        placeholder="What needs to happen? Paste or drop an image or video to attach it."
+        placeholder="What needs to happen? Paste or drop images and videos to attach them."
       />
+      <FileTiles files={files} className="my-1" />
       <div className="flex items-center gap-2">
-        {/* Saving mid-upload would store the `![uploading ...]` placeholder, so
-            the button waits rather than the person having to notice. */}
-        <Button size="sm" color="primary" onPress={save} isDisabled={pending || attach.uploading}>
+        <Button size="sm" color="primary" onPress={save} isDisabled={pending || files.problem !== null}>
           {pending ? 'Saving...' : 'Save'}
         </Button>
         <Button size="sm" color="secondary" onPress={cancel} isDisabled={pending}>
           Cancel
         </Button>
-        <AttachImageButton attach={attach} />
+        <AttachFilesButton files={files} />
       </div>
-      <FormError>{error ?? attach.error}</FormError>
-    </div>
+      <FormError>{error ?? files.error}</FormError>
+    </FileDrop>
   );
 }
 

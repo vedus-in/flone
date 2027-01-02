@@ -156,4 +156,7 @@ export const IconComment = make(['M13.75 9.5a2 2 0 0 1-2 2H5.5l-3.25 2.75V4.25a2
 export const IconAttach = make([
   'm13.25 7.6-5.4 5.4a3.18 3.18 0 0 1-4.5-4.5l5.4-5.4a2.12 2.12 0 0 1 3 3L6.33 11.5a1.06 1.06 0 0 1-1.5-1.5l4.95-4.95',
 ]);
+export const IconPlay = make(['M5.25 3.3v9.4L12.5 8z'], { filled: true });
+export const IconVideo = make(['M2 3.5h12v9H2z', 'M6.75 6v4l3-2z']);
+export const IconImage = make(['M2 3h12v10H2z', 'm2.5 11.5 3.25-3.25 2.5 2.5 2-2 3.25 3.25', 'M10.5 6h.01']);
 export const IconCalendar = make(['M2.5 3.5h11v10h-11z', 'M2.5 6.5h11', 'M5.5 2v3', 'M10.5 2v3']);
