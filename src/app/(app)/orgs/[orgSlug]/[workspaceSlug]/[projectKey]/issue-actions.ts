@@ -117,6 +117,14 @@ function issueContext(ctx: ProjectCtx, number: number, title: string): IssueCont
 /* -------------------------------------------------------------------------- */
 
 const createIssueSchema = z.object({
+  /**
+   * Made up by the dialog, once per draft. When the answer is lost on the way back,
+   * the draft is sent again under the same id and gets the issue it already filed.
+   */
+  id: z
+    .string()
+    .regex(/^c[a-z0-9]{24}$/)
+    .optional(),
   projectId: cuid,
   stateId: cuid,
   title: ticketTitleSchema,
@@ -145,6 +153,7 @@ export async function createIssue(
     const user = await requireUser();
 
     const parsed = createIssueSchema.safeParse({
+      id: field(formData, 'id') || undefined,
       projectId: field(formData, 'projectId'),
       stateId: field(formData, 'stateId'),
       title: field(formData, 'title'),
@@ -162,6 +171,24 @@ export async function createIssue(
 
     // Walks project -> organization -> membership. Any role may create.
     const ctx = await requireProject(parsed.data.projectId);
+
+    const { id } = parsed.data;
+    const findFiled = async () =>
+      id
+        ? prisma.ticket.findFirst({
+            where: { id, projectId: ctx.project.id, createdById: user.id },
+            select: { number: true },
+          })
+        : null;
+    const filedAs = (number: number): ActionResult => {
+      revalidatePath(orgIssuesPath(ctx.org));
+      revalidatePath(projectPath(ctx.org, ctx.project));
+      revalidatePath(issuesPath(ctx.org, ctx.project));
+      return ok(`Created ${ctx.project.key}-${number}.`, ticketPath(ctx.org, ctx.project, number));
+    };
+    const earlier = await findFiled();
+    if (earlier) return filedAs(earlier.number);
+
     const state = await requireStateInProject(ctx.project.id, parsed.data.stateId);
 
     // Each of these proves a client-supplied id belongs to THIS project before
@@ -192,7 +219,8 @@ export async function createIssue(
     // recurring-ticket scheduler, which must file its tickets exactly as a
     // person would. Every id handed over has been proved above; `insertTicket`
     // checks none of them itself, which is why it is not an action.
-    const created = await insertTicket({
+    const input = {
+      id,
       projectId: ctx.project.id,
       state,
       title: parsed.data.title,
@@ -207,7 +235,16 @@ export async function createIssue(
       createdById: user.id,
       focus: parsed.data.focus === '1',
       attachmentIds: parsed.data.attachmentIds,
-    });
+    };
+    let created: { number: number };
+    try {
+      created = await insertTicket(input);
+    } catch (e) {
+      // The first time was still under way when this one arrived, and finished first.
+      const meanwhile = await findFiled();
+      if (!meanwhile) throw e;
+      return filedAs(meanwhile.number);
+    }
 
     // The other of the two `assigneeId` write points. Filing an issue already
     // assigned to someone notifies them exactly as reassigning one does; the
@@ -223,13 +260,7 @@ export async function createIssue(
       });
     }
 
-    revalidatePath(orgIssuesPath(ctx.org));
-    revalidatePath(projectPath(ctx.org, ctx.project));
-    revalidatePath(issuesPath(ctx.org, ctx.project));
-    return ok(
-      `Created ${ctx.project.key}-${created.number}.`,
-      ticketPath(ctx.org, ctx.project, created.number),
-    );
+    return filedAs(created.number);
   });
 }
 

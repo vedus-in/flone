@@ -18,7 +18,7 @@ import {
   SettingsSelect,
 } from '@/components/settings-ui';
 import { Badge, EmptyState, Field, Input, Label, SubmitButton } from '@/components/ui';
-import { ImageAttachTextarea } from '@/components/image-attach';
+import { TextareaWithFiles } from '@/components/files';
 import { atLeast, loadPage, requireProjectByKey } from '@/lib/authz';
 import { prisma } from '@/lib/db';
 import { PRIORITY_LABEL, PRIORITY_ORDER, colorClass } from '@/lib/model';
@@ -463,11 +463,9 @@ export default async function RecurringPage({ params }: { params: Promise<Params
               </>
             }
           >
-            {/* Images paste, drop and attach here too, targeted at the PROJECT:
-                a template has no issue, and neither do the issues it has not
-                spawned yet. Still an uncontrolled control with a `name`, so
-                `ActionForm`'s rehydration is unaffected. */}
-            <ImageAttachTextarea
+            {/* Files attach here too, targeted at the PROJECT: a template has no
+                issue, and neither do the issues it has not spawned yet. */}
+            <TextareaWithFiles
               target={{ projectId: ctx.project.id }}
               id="new-recurring-description"
               name="description"
@@ -533,7 +531,7 @@ export default async function RecurringPage({ params }: { params: Promise<Params
               </Field>
 
               <Field htmlFor={`${template.id}-description`} label="Description">
-                <ImageAttachTextarea
+                <TextareaWithFiles
                   target={{ projectId: ctx.project.id }}
                   id={`${template.id}-description`}
                   name="description"

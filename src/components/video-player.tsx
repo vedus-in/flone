@@ -37,7 +37,16 @@ async function reasonFor(src: string): Promise<string> {
   }
 }
 
-export function VideoPlayer({ id, name }: { id: string; name: string }) {
+export function VideoPlayer({
+  id,
+  name,
+  autoPlay = false,
+}: {
+  id: string;
+  name: string;
+  /** For a player somebody opened by pressing play. */
+  autoPlay?: boolean;
+}) {
   const src = `/api/attachments/${id}`;
   const ref = useRef<HTMLVideoElement>(null);
   const linkedAt = useRef(0);
@@ -109,6 +118,7 @@ export function VideoPlayer({ id, name }: { id: string; name: string }) {
           src={`${src}#t=0.001`}
           controls
           playsInline
+          autoPlay={autoPlay}
           preload="metadata"
           aria-label={name}
           onLoadStart={() => {

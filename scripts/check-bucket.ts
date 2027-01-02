@@ -67,11 +67,14 @@ const {
   MAX_VIDEO_BYTES,
   attachmentKey,
   embed,
+  fileAt,
+  joinFiles,
   mimeTypeOf,
+  outsideEmbeds,
   sanitizeFilename,
+  splitFiles,
   rejectionMessage,
   validateUpload,
-  videoIdOf,
 } = await import('../src/lib/attachments.ts');
 
 let passed = 0;
@@ -302,18 +305,57 @@ check('a video is marked in the Markdown, and only our own is played', () => {
   const id = '0f2a4c11-1111-4111-8111-111111111111';
   const video = embed({ id, filename: 'reel.mp4', mimeType: 'video/mp4' });
   assert.equal(video, `![reel.mp4](/api/attachments/${id}#video)`);
-  assert.equal(videoIdOf(`/api/attachments/${id}#video`), id);
+  assert.deepEqual(fileAt(`/api/attachments/${id}#video`), { id, video: true });
 
   const image = embed({ id, filename: 'shot.png', mimeType: 'image/png' });
   assert.equal(image, `![shot.png](/api/attachments/${id})`);
+  assert.deepEqual(fileAt(`/api/attachments/${id}`), { id, video: false });
   for (const other of [
-    `/api/attachments/${id}`,
     `https://evil.example/api/attachments/${id}#video`,
     `/api/attachments/${id}/../x#video`,
     undefined,
   ]) {
-    assert.equal(videoIdOf(other), null, String(other));
+    assert.equal(fileAt(other), null, String(other));
   }
+});
+
+/*
+ * The editors show the files at the end of a body as thumbnails and its words in the
+ * text box. Anything lost between the two is lost from the issue when it is saved.
+ */
+check('a body comes apart into words and files, and goes back together', () => {
+  const one = `![a.mov](/api/attachments/0f2a4c11-1111-4111-8111-111111111111#video)`;
+  const two = `![b.png](/api/attachments/0f2a4c11-2222-4222-8222-222222222222)`;
+
+  const body = `Look at this.\n\n${one}\n${two}`;
+  const { text, files } = splitFiles(body);
+  assert.equal(text, 'Look at this.');
+  assert.deepEqual(files.map(({ name, video }) => [name, video]), [['a.mov', true], ['b.png', false]]);
+  assert.equal(joinFiles(text, files), body);
+
+  // Only files, no files, and nothing at all.
+  assert.equal(joinFiles(...(Object.values(splitFiles(`${one} ${two}`)) as [string, never[]])), `${one}\n${two}`);
+  assert.deepEqual(splitFiles('Just words'), { text: 'Just words', files: [] });
+  assert.equal(joinFiles('', []), '');
+
+  // Somebody put these where they are, so they stay in the text.
+  for (const placed of [
+    `Before:\n${one}\nAfter.`,
+    `- a step\n  ${two}`,
+    `${two} beside words`,
+    '![elsewhere](https://example.com/a.png)',
+  ]) {
+    assert.deepEqual(splitFiles(placed), { text: placed, files: [] }, placed);
+  }
+});
+
+/** An issue once lost a video this way: the second link was written inside the first. */
+check('nothing is inserted into the middle of a link', () => {
+  const link = '![a.mov](/api/attachments/0f2a4c11-1111-4111-8111-111111111111#video)';
+  const text = `Hi\n${link}\nbye`;
+  const end = 3 + link.length;
+  assert.equal(outsideEmbeds(text, 3 + 38), end);
+  for (const caret of [0, 3, end, text.length]) assert.equal(outsideEmbeds(text, caret), caret);
 });
 
 /* -------------------------------------------------------------------------- */

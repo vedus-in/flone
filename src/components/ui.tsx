@@ -12,9 +12,10 @@ import Markdown, { type ExtraProps } from 'react-markdown';
 import remarkBreaks from 'remark-breaks';
 import remarkGfm from 'remark-gfm';
 import { Label } from '@/components/base/input/label';
+import { FileGrid } from '@/components/file-grid';
 import { IconChevronRight } from '@/components/icons';
 import { VideoPlayer } from '@/components/video-player';
-import { videoIdOf } from '@/lib/attachments';
+import { fileAt, type EmbeddedFile } from '@/lib/attachments';
 import { remarkMentions } from '@/lib/mentions';
 import { rehypeTasks } from '@/lib/tasks';
 import { cx } from '@/lib/utils/cx';
@@ -333,17 +334,22 @@ export function FormError({
  *
  * An attached video is written like an image (see `embed` in `@/lib/attachments`)
  * and drawn as a player.
+ *
+ * With `fileGrid`, two or more files with nothing between them are drawn as a grid
+ * of thumbnails. One on its own is always shown in full.
  */
 export function Prose({
   children,
   className,
   mentions,
   tickable = false,
+  fileGrid = false,
 }: {
   children: string;
   className?: string;
   mentions?: readonly string[];
   tickable?: boolean;
+  fileGrid?: boolean;
 }) {
   const plugins: ComponentProps<typeof Markdown>['remarkPlugins'] = [remarkGfm, remarkBreaks];
   if (mentions?.length) plugins.push(remarkMentions(mentions));
@@ -353,7 +359,7 @@ export function Prose({
       <Markdown
         remarkPlugins={plugins}
         rehypePlugins={tickable ? [rehypeTasks(children)] : []}
-        components={{ img: ImageOrVideo }}
+        components={{ img: ImageOrVideo, ...(fileGrid ? { p: ParagraphOrFiles } : {}) }}
       >
         {children}
       </Markdown>
@@ -362,8 +368,30 @@ export function Prose({
 }
 
 function ImageOrVideo({ node: _node, ...image }: ComponentProps<'img'> & ExtraProps) {
-  const video = videoIdOf(image.src);
-  return video ? <VideoPlayer key={video} id={video} name={image.alt || 'Video'} /> : <img {...image} />;
+  const file = fileAt(image.src);
+  return file?.video ? (
+    <VideoPlayer key={file.id} id={file.id} name={image.alt || 'Video'} />
+  ) : (
+    <img {...image} />
+  );
+}
+
+function ParagraphOrFiles({ node, ...paragraph }: ComponentProps<'p'> & ExtraProps) {
+  const files = filesIn(node);
+  return files.length > 1 ? <FileGrid files={files} /> : <p {...paragraph} />;
+}
+
+/** The files in a paragraph that holds nothing else. None when it holds anything else. */
+function filesIn(node: ExtraProps['node']): EmbeddedFile[] {
+  const files: EmbeddedFile[] = [];
+  for (const child of node?.children ?? []) {
+    if (child.type === 'text' && child.value.trim() === '') continue;
+    if (child.type === 'element' && child.tagName === 'br') continue;
+    const file = child.type === 'element' && child.tagName === 'img' ? fileAt(child.properties.src) : null;
+    if (!file || child.type !== 'element') return [];
+    files.push({ ...file, name: String(child.properties.alt || (file.video ? 'Video' : 'Image')) });
+  }
+  return files;
 }
 
 /* -------------------------------------------------------------------------- */

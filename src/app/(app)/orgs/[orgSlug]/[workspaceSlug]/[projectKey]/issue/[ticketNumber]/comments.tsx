@@ -48,8 +48,9 @@ import {
 } from 'react';
 import { Assignee } from '@/components/issue-row';
 
-import { AttachImageButton, useImageAttach } from '@/components/image-attach';
+import { AttachFilesButton, FileDrop, FileTiles, useFiles } from '@/components/files';
 import { Badge, Button, FormError, Prose, SubmitButton, Textarea } from '@/components/ui';
+import { joinFiles, splitFiles } from '@/lib/attachments';
 import type { ActionResult } from '@/lib/result';
 import { cx } from '@/lib/utils/cx';
 import { createComment, deleteComment, updateComment } from './actions';
@@ -323,15 +324,12 @@ function CommentRow({
 }) {
   const [editing, setEditing] = useState(false);
   const [value, setValue] = useState(comment.body);
+  // The draft: the words, and under them the files the comment ends with.
+  const [text, setText] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
   const ref = useRef<HTMLTextAreaElement>(null);
-  const attach = useImageAttach({
-    target: { ticketId },
-    value,
-    onValueChange: setValue,
-    textareaRef: ref,
-  });
+  const files = useFiles({ target: { ticketId }, locked: pending });
 
   // Re-seeded from the prop, so a just-saved body does not flash back to the
   // old text while revalidation is still in flight.
@@ -345,9 +343,16 @@ function CommentRow({
 
   const names = useMemo(() => members.map((member) => member.name), [members]);
 
+  function edit(): void {
+    const draft = splitFiles(value);
+    setText(draft.text);
+    files.reset(draft.files);
+    setEditing(true);
+  }
+
   function save(): void {
-    if (pending) return;
-    const next = value.trim();
+    if (pending || files.problem) return;
+    const next = joinFiles(text, files.stored);
     // An empty body is refused outright; `commentBodySchema` requires one and
     // the editor stays open rather than reporting a server error for it.
     if (!next) return;
@@ -359,6 +364,8 @@ function CommentRow({
     startTransition(async () => {
       const result = await updateComment(null, commentPayload(comment.id, next));
       if (result.ok) {
+        setValue(next);
+        files.reset();
         setError(null);
         setEditing(false);
       } else {
@@ -368,7 +375,7 @@ function CommentRow({
   }
 
   function cancel(): void {
-    setValue(comment.body);
+    files.reset();
     setError(null);
     setEditing(false);
   }
@@ -405,7 +412,7 @@ function CommentRow({
 
           {comment.canManage && !editing ? (
             <span className="ml-auto flex items-center gap-1">
-              <RowAction onClick={() => setEditing(true)} disabled={pending}>
+              <RowAction onClick={edit} disabled={pending}>
                 Edit
               </RowAction>
               <RowAction onClick={remove} disabled={pending} tone="danger">
@@ -416,13 +423,13 @@ function CommentRow({
         </div>
 
         {editing ? (
-          <div className="flex flex-col gap-2">
+          <FileDrop onFiles={files.add} disabled={pending} className="flex flex-col gap-2">
             <MentionTextarea
               id={`comment-body-${comment.id}`}
               textareaRef={ref}
               members={members}
-              value={value}
-              onValueChange={setValue}
+              value={text}
+              onValueChange={setText}
               maxLength={5000}
               rows={5}
               aria-label="Edit comment"
@@ -434,30 +441,30 @@ function CommentRow({
                   cancel();
                 }
               }}
-              {...attach.textareaProps}
             />
+            <FileTiles files={files} className="my-1" />
             <div className="flex items-center gap-2">
               <Button
                 size="sm"
                 color="primary"
                 onPress={save}
-                isDisabled={pending || attach.uploading}
+                isDisabled={pending || files.problem !== null}
               >
                 {pending ? 'Saving...' : 'Save'}
               </Button>
               <Button size="sm" color="secondary" onPress={cancel} isDisabled={pending}>
                 Cancel
               </Button>
-              <AttachImageButton attach={attach} />
+              <AttachFilesButton files={files} />
             </div>
-          </div>
+          </FileDrop>
         ) : (
-          <Prose mentions={names} className={cx('ps-[26px] leading-6 text-secondary', pending && 'opacity-60')}>
+          <Prose fileGrid mentions={names} className={cx('ps-[26px] leading-6 text-secondary', pending && 'opacity-60')}>
             {value}
           </Prose>
         )}
 
-        <FormError>{error ?? attach.error}</FormError>
+        <FormError>{error ?? files.error}</FormError>
       </div>
     </li>
   );
@@ -501,17 +508,14 @@ export function CommentThread({
   // textarea loses the whole draft on a failed submit -- exactly when the user
   // most needs it back. Holding the value in state survives that reset; we
   // clear it ourselves only once the server confirms the comment landed.
-  const [body, setBody] = useState('');
-  const attach = useImageAttach({
-    target: { ticketId },
-    value: body,
-    onValueChange: setBody,
-    textareaRef: bodyRef,
-  });
+  const [text, setText] = useState('');
+  const files = useFiles({ target: { ticketId }, locked: isPending });
+  const body = joinFiles(text, files.stored);
 
   useEffect(() => {
     if (state?.ok) {
-      setBody('');
+      setText('');
+      files.reset();
       bodyRef.current?.focus();
     }
   }, [state]);
@@ -545,43 +549,44 @@ export function CommentThread({
         action={action}
         className="rounded-lg border border-secondary_alt bg-secondary transition-colors focus-within:border-primary"
       >
-        <input type="hidden" name="ticketId" value={ticketId} />
-        <label className="visually-hidden" htmlFor="new-comment">
-          Add a comment as {currentUserName}
-        </label>
-        <MentionTextarea
-          id="new-comment"
-          textareaRef={bodyRef}
-          members={members}
-          name="body"
-          maxLength={5000}
-          rows={1}
-          required
-          placeholder="Leave a comment..."
-          value={body}
-          onValueChange={setBody}
-          onKeyDown={(event) => {
-            if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
-              event.preventDefault();
-              // `requestSubmit` ignores the disabled button, and React queues repeats.
-              if (!attach.uploading && !isPending && body.trim()) formRef.current?.requestSubmit();
-            }
-          }}
-          {...attach.textareaProps}
-          className="min-h-12 resize-none bg-transparent px-4 pt-3 pb-1 text-sm ring-0 field-sizing-content"
-        />
-        <div className="flex items-center justify-end gap-1 px-2 pb-2">
-          <AttachImageButton attach={attach} />
-          {/* Posting mid-upload would store the `![uploading ...]` placeholder. */}
-          <SubmitButton size="sm" pendingLabel="Posting..." isDisabled={attach.uploading || body.trim().length === 0}>
-            Comment
-          </SubmitButton>
-        </div>
-        {resultError(state) ?? attach.error ? (
-          <div className="px-3 pb-3">
-            <FormError>{resultError(state) ?? attach.error}</FormError>
+        <FileDrop onFiles={files.add} disabled={isPending}>
+          <input type="hidden" name="ticketId" value={ticketId} />
+          <input type="hidden" name="body" value={body} />
+          <label className="visually-hidden" htmlFor="new-comment">
+            Add a comment as {currentUserName}
+          </label>
+          <MentionTextarea
+            id="new-comment"
+            textareaRef={bodyRef}
+            members={members}
+            maxLength={5000}
+            rows={1}
+            placeholder="Leave a comment..."
+            value={text}
+            onValueChange={setText}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
+                event.preventDefault();
+                // `requestSubmit` ignores the disabled button, and React queues repeats.
+                if (!files.problem && !isPending && body) formRef.current?.requestSubmit();
+              }
+            }}
+            className="min-h-12 resize-none bg-transparent px-4 pt-3 pb-1 text-sm ring-0 field-sizing-content"
+          />
+          <FileTiles files={files} className="px-4 pt-1 pb-3" />
+          <div className="flex items-center justify-end gap-1 px-2 pb-2">
+            <AttachFilesButton files={files} />
+            {/* A comment without the file it is about would say the wrong thing. */}
+            <SubmitButton size="sm" pendingLabel="Posting..." isDisabled={files.problem !== null || body.length === 0}>
+              Comment
+            </SubmitButton>
           </div>
-        ) : null}
+          {resultError(state) ?? files.error ? (
+            <div className="px-3 pb-3">
+              <FormError>{resultError(state) ?? files.error}</FormError>
+            </div>
+          ) : null}
+        </FileDrop>
       </form>
 
       {timeline.length > 0 ? (

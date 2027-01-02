@@ -701,14 +701,8 @@ export function AppShell({
 
       <InboxPanel unread={unread} agentsHref={activeOrg?.agentsHref ?? null} />
 
-      {activeOrg ? (
-        <IssueComposer
-          // Another organization has other projects; start it clean.
-          key={activeOrg.id}
-          org={activeOrg}
-          activeProjectId={activeProject?.id ?? null}
-        />
-      ) : null}
+      {/* On every page, with an organization or not: an issue may still be uploading. */}
+      <IssueComposer org={activeOrg ?? null} activeProjectId={activeProject?.id ?? null} />
     </div>
   );
 }
